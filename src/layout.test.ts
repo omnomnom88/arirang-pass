@@ -3,7 +3,7 @@ import chromiumPackage, { inflate, setupLambdaEnvironment } from '@sparticuz/chr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type LaunchOptions } from 'playwright-core';
+import { chromium, type LaunchOptions, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { expect, it, onTestFinished } from 'vitest';
 
@@ -22,21 +22,69 @@ async function browserOptions(): Promise<LaunchOptions> {
   return { executablePath: await chromiumPackage.executablePath(), args: chromiumPackage.args };
 }
 
-it('fits a 390×844 phone, with the Play button inside the viewport', async () => {
+/** Opens the app from a dev server in a real browser; both close when the test ends. */
+async function openPage(width: number, height: number): Promise<Page> {
   const server = await createServer({ logLevel: 'silent', server: { host: '127.0.0.1', port: 0 } });
   onTestFinished(() => server.close());
   await server.listen();
 
   const browser = await chromium.launch(await browserOptions());
   onTestFinished(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: { width, height } });
   await page.goto(server.resolvedUrls!.local[0]!);
+  return page;
+}
+
+const boxOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
+
+it('puts the painting above the strings on a 390×844 phone, with Play inside the viewport', async () => {
+  const page = await openPage(390, 844);
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  const paint = await boxOf(page, '.paint');
+  const strings = await boxOf(page, '.strings');
+  expect(paint.y + paint.height).toBeLessThanOrEqual(strings.y);
+  expect(paint.height / 844).toBeGreaterThan(0.28);
+  expect(paint.height / 844).toBeLessThan(0.32);
+  expect(await page.getByText('Sound will turn on when you press Play').isVisible()).toBe(true);
 
   const box = (await page.getByRole('button', { name: 'Play', exact: true }).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(box.y + box.height).toBeLessThanOrEqual(844);
+}, 60_000);
+
+it('puts the painting beside the strings at 1280×720, without scrolling', async () => {
+  const page = await openPage(1280, 720);
+
+  const paint = await boxOf(page, '.paint');
+  const strings = await boxOf(page, '.strings');
+  expect(paint.x + paint.width).toBeLessThanOrEqual(strings.x);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720);
+}, 60_000);
+
+it('lights the key of a plucked string, and swings its line only without reduced motion', async () => {
+  const page = await openPage(1280, 720);
+  // Plucks and reads in the same task, long before the 450 ms end.
+  const pluck = () =>
+    page.evaluate(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
+      const string = document.querySelectorAll('.strings button')[1]!;
+      return {
+        on: string.classList.contains('on'),
+        keyBackground: getComputedStyle(string.querySelector('.key')!).backgroundColor,
+        animation: getComputedStyle(string.querySelector('.line')!).animationName,
+      };
+    });
+  const indigo = 'rgb(42, 58, 120)'; // #2a3a78
+
+  expect(await pluck()).toEqual({ on: true, keyBackground: indigo, animation: 'swing' });
+  await page.waitForFunction(() => !document.querySelector('.on'));
+  const restingKey = page.locator('.strings button .key').nth(1);
+  expect(await restingKey.evaluate((key) => getComputedStyle(key).backgroundColor)).not.toBe(indigo);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await pluck()).toEqual({ on: true, keyBackground: indigo, animation: 'none' });
 }, 60_000);

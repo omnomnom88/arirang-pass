@@ -20,17 +20,32 @@ describe('title page', () => {
 
   const title = () => document.querySelector('h1')?.textContent;
 
+  const playButtons = () =>
+    [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Play');
+
   it('shows the title, one Play button and one canvas', () => {
     expect(title()).toBe('아리랑 · Arirang');
-    const buttons = [...document.querySelectorAll('button')];
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Play']);
+    expect(playButtons()).toHaveLength(1);
     expect(document.querySelectorAll('canvas')).toHaveLength(1);
+  });
+
+  it('shows six labelled strings with bridges, in order, once loaded', async () => {
+    await import('./main');
+    const strings = [...document.querySelectorAll('#strings button')];
+    expect(strings.map((s) => s.querySelector('.key')?.textContent)).toEqual(['S', 'D', 'F', 'J', 'K', 'L']);
+    expect(strings.every((s) => s.querySelectorAll('.bridge').length === 1)).toBe(true);
+    expect(playButtons()).toHaveLength(1);
+    expect(document.querySelectorAll('button')).toHaveLength(7);
+  });
+
+  it('says that sound turns on with Play', () => {
+    expect(document.body.textContent).toContain('Sound will turn on when you press Play');
   });
 
   it('keeps the title and logs no error when Play is clicked', async () => {
     const error = vi.spyOn(console, 'error');
     await import('./main');
-    document.querySelector('button')!.click();
+    playButtons()[0]!.click();
     expect(error).not.toHaveBeenCalled();
     expect(title()).toBe('아리랑 · Arirang');
   });
