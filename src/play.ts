@@ -56,11 +56,13 @@ export interface Play {
 /**
  * A click on `button` runs the song, with or without sound, and brings the button back after it.
  * While the song runs, a Pause button stands in its place; it and Escape pause and resume.
+ * `paint` redraws the painting for the notes hit: when a run starts and after each hit.
  */
 export function setUpPlay(
   button: HTMLButtonElement,
   getAudio: () => Audio,
   frames: Frames = browserFrames,
+  paint: (hit: ReadonlySet<number>) => void = () => {},
 ): Play {
   const subtitle = document.querySelector('.sub');
   const message = document.querySelector('.msg');
@@ -75,10 +77,14 @@ export function setUpPlay(
   let pluckInRun: ((string: StringIndex) => boolean) | undefined;
   let stopRun: (() => void) | undefined;
 
-  /** Publishes the score: the number of hits, and '1' or '0' for each stroke of the painting. */
+  /**
+   * Publishes the score, the number of hits and '1' or '0' for each stroke of the painting, and
+   * redraws the painting.
+   */
   function showScore(hit: ReadonlySet<number>): void {
     document.body.dataset.hits = String(hit.size);
     document.body.dataset.strokes = strokeSlots(hit).map(Number).join('');
+    paint(hit);
   }
 
   /** Shows the playing state in place of the Play button and its sound note. */
