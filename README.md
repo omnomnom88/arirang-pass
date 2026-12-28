@@ -15,3 +15,5 @@ npm test         # Vitest, once
 npm run build    # type-check, then build the static site into dist/
 npm run preview  # serve the built site
 ```
+
+`npm test` also opens the page in a headless browser to check the phone layout. On Linux x64 that browser comes with `npm install`; elsewhere it uses your installed Google Chrome, or the one `CHROME_PATH` names.
