@@ -12,6 +12,8 @@ export interface PluckOptions {
 export interface Audio {
   /** False when the browser gives no AudioContext; plucks are then silent. */
   readonly available: boolean;
+  /** Resumes a suspended context. Call it from a user gesture. */
+  unlock(): void;
   /** Sounds a string now, on the audio clock. */
   pluck(string: StringIndex, options?: PluckOptions): void;
 }
@@ -30,7 +32,7 @@ export function createAudio(): Audio {
   try {
     context = new AudioContext();
   } catch {
-    return { available: false, pluck: () => {} };
+    return { available: false, unlock: () => {}, pluck: () => {} };
   }
 
   // Each string is synthesized once, on its first pluck.
@@ -48,13 +50,18 @@ export function createAudio(): Audio {
     return buffer;
   }
 
+  function unlock(): void {
+    if (context.state === 'suspended') {
+      // A refusal leaves the context suspended and the game silent.
+      context.resume().catch(() => {});
+    }
+  }
+
   return {
     available: true,
+    unlock,
     pluck(string, { muted = false } = {}) {
-      if (context.state === 'suspended') {
-        // A refusal leaves the context suspended and the game silent.
-        context.resume().catch(() => {});
-      }
+      unlock();
       const source = context.createBufferSource();
       source.buffer = bufferFor(string);
       const gain = context.createGain();

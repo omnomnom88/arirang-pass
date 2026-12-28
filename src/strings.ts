@@ -7,6 +7,12 @@ export const PLUCK_MS = 450;
 
 const PITCHES = Object.values(STRING_PITCHES);
 
+/** The string a keyboard key plucks, in either letter case; null for every other key. */
+export function stringForKey(key: string): StringIndex | null {
+  const index = PITCHES.findIndex((pitch) => pitch.key === key.toUpperCase());
+  return index < 0 ? null : (index as StringIndex);
+}
+
 /**
  * Fills `box` with one button per string, lowest on the left. A string is plucked by its key,
  * by pointer, or by Enter/Space while it has focus; `onPluck` hears of every pluck.
@@ -56,8 +62,8 @@ export function setUpStrings(box: HTMLElement, onPluck: (index: StringIndex) => 
   function onKeyDown(event: KeyboardEvent): void {
     // Held keys and browser shortcuts such as Ctrl+S or Cmd+L are not plucks.
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    const index = PITCHES.findIndex((pitch) => pitch.key === event.key.toUpperCase());
-    if (index >= 0) pluck(index as StringIndex);
+    const index = stringForKey(event.key);
+    if (index !== null) pluck(index);
   }
 
   box.replaceChildren(...buttons);
