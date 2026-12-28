@@ -98,6 +98,20 @@ describe('createAudio without audio', () => {
   });
 });
 
+describe('the audio clock', () => {
+  it('reads the context time in milliseconds while the context runs', () => {
+    stubAudioContext();
+    expect(createAudio().clockMs()).toBe(12_500);
+  });
+
+  it('reports no clock for a suspended context, or without one', () => {
+    stubAudioContext({ state: 'suspended' });
+    expect(createAudio().clockMs()).toBeNull();
+    vi.stubGlobal('AudioContext', undefined);
+    expect(createAudio().clockMs()).toBeNull();
+  });
+});
+
 describe('pluck', () => {
   it('starts one source with the string sound at the current time', () => {
     const { starts } = stubAudioContext();

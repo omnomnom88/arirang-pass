@@ -18,6 +18,10 @@ export interface Audio {
   start(): Promise<boolean>;
   /** Sounds a string now, on the audio clock. */
   pluck(string: StringIndex, options?: PluckOptions): void;
+  /** The audio clock in milliseconds, or null while it is not running. */
+  clockMs(): number | null;
+  /** How late sound is heard, as readLatencyMs reports it. */
+  latencyMs(): number;
 }
 
 const PLUCK_SECONDS = 1.5;
@@ -50,7 +54,14 @@ export function createAudio(): Audio {
   try {
     context = new AudioContext();
   } catch {
-    return { available: false, unlock: () => {}, start: () => Promise.resolve(false), pluck: () => {} };
+    return {
+      available: false,
+      unlock: () => {},
+      start: () => Promise.resolve(false),
+      pluck: () => {},
+      clockMs: () => null,
+      latencyMs: () => 0,
+    };
   }
 
   // Each string is synthesized once, on its first pluck.
@@ -93,6 +104,8 @@ export function createAudio(): Audio {
     available: true,
     unlock,
     start,
+    clockMs: () => (context.state === 'running' ? context.currentTime * 1000 : null),
+    latencyMs: () => readLatencyMs(context),
     pluck(string, { muted = false } = {}) {
       unlock();
       const source = context.createBufferSource();

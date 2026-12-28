@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { START_TIMEOUT_MS } from './audio';
+import { START_TIMEOUT_MS, type Audio } from './audio';
+import { setUpInstrument } from './instrument';
+import { BIG_RADIUS, SMALL_RADIUS } from './notes';
+import { setUpPlay } from './play';
+import { NOTES } from './song';
 
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 const NOTE = 'Sound will turn on when you press Play';
@@ -37,6 +41,217 @@ function watchErrors() {
 
 const settle = () => new Promise((done) => setTimeout(done));
 const state = () => ({ state: document.body.dataset.state, audio: document.body.dataset.audio });
+
+describe('the song', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete document.body.dataset.state;
+    delete document.body.dataset.audio;
+    delete document.body.dataset.hits;
+    document.body.innerHTML = '';
+  });
+
+  interface Arc {
+    x: number;
+    y: number;
+    radius: number;
+    fill: string;
+  }
+
+  /** The page with a fake audio output, a fake clock and frames run by hand. */
+  async function setUp({ sound = true, latency = 0 } = {}) {
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    document.body.innerHTML = page.body.innerHTML;
+
+    // A canvas that remembers the notes of the last frame.
+    let arcs: Arc[] = [];
+    const context = {
+      fillStyle: '',
+      setTransform: () => {},
+      clearRect: () => void (arcs = []),
+      beginPath: () => {},
+      arc: (x: number, y: number, radius: number) => void arcs.push({ x, y, radius, fill: '' }),
+      fill: () => void (arcs.at(-1)!.fill = context.fillStyle),
+      stroke: () => {},
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    // jsdom measures nothing: string n is 100 px wide from (n - 1) * 100, its bridge at 500.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const string = this.closest('.s');
+      const left = string ? [...string.parentElement!.querySelectorAll('.s')].indexOf(string) * 100 : 0;
+      const top = this.classList.contains('bridge') ? 500 : this.classList.contains('s') ? 20 : 0;
+      return { left, top, width: string ? 100 : 600, height: string ? 500 : 600 } as DOMRect;
+    });
+
+    let time = 1000; // both clocks
+    let running = false;
+    const pending = new Map<number, () => void>();
+    let ids = 0;
+    const pluck = vi.fn();
+    const audio: Audio = {
+      available: true,
+      unlock: () => {},
+      start: async () => (running = sound),
+      pluck,
+      // A silent context is there, but suspended: its clock does not run.
+      clockMs: () => (running ? time + 5000 : null),
+      latencyMs: () => latency,
+    };
+    const frames = {
+      now: () => (sound ? 0 : time), // with sound, only the audio clock may count
+      request: (callback: () => void) => (pending.set(++ids, callback), ids),
+      cancel: (id: number) => void pending.delete(id),
+    };
+
+    const button = document.querySelector<HTMLButtonElement>('.play')!;
+    const play = setUpPlay(button, () => audio, frames);
+    const box = document.querySelector<HTMLElement>('#strings')!;
+    onTestFinished(setUpInstrument(box, () => audio, play.pluck));
+    onTestFinished(play.dispose);
+
+    let started = 0;
+    const frame = () => {
+      const callbacks = [...pending.values()];
+      pending.clear();
+      callbacks.forEach((callback) => callback());
+    };
+    return {
+      button,
+      box,
+      pluck,
+      pending,
+      arcs: () => arcs,
+      async start() {
+        button.click();
+        await settle();
+        started = time;
+      },
+      /** Moves the clocks to `elapsed` ms after Play started and runs a frame. */
+      at(elapsed: number) {
+        time = started + elapsed;
+        frame();
+      },
+      press: (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
+      hits: () => document.body.dataset.hits,
+    };
+  }
+
+  /** Elapsed time at which a note is due. */
+  const due = (timeMs: number) => 5400 + timeMs;
+  const bigOnString3 = NOTES.find((note) => note.size === 'big' && note.string === 3)!;
+
+  it.each([true, false])('brings the first note from the top to the line (sound: %s)', async (sound) => {
+    const game = await setUp({ sound });
+    await game.start();
+    expect(game.arcs()).toEqual([]);
+    game.at(1799);
+    expect(game.arcs()).toEqual([]);
+    game.at(1800);
+    expect(game.arcs()).toEqual([{ x: 50, y: 20, radius: BIG_RADIUS, fill: '#1b1d1f' }]);
+    game.at(5400);
+    expect(game.arcs()[0]).toMatchObject({ x: 50, y: 500, radius: BIG_RADIUS });
+    // The small note after it is pale, on string 2.
+    expect(game.arcs()).toContainEqual(expect.objectContaining({ x: 150, radius: SMALL_RADIUS, fill: '#eaeee8' }));
+  });
+
+  it('scores F near a big note on string 3, with the latency offset, and sounds it once', async () => {
+    const game = await setUp({ latency: 150 });
+    await game.start();
+    expect(game.hits()).toBe('0');
+
+    // 370 ms after the note: 220 ms once the latency is taken off.
+    game.at(due(bigOnString3.timeMs) + 370);
+    game.pluck.mockClear();
+    game.press('f');
+
+    expect(game.hits()).toBe('1');
+    expect(game.pluck.mock.calls).toEqual([[2]]);
+    const string = game.box.querySelectorAll('.s')[2]!;
+    expect([...string.classList]).toEqual(expect.arrayContaining(['on', 'swing']));
+    expect(document.querySelector('.msg')!.textContent).toBe('Good · G4');
+
+    game.press('f');
+    expect(game.hits()).toBe('1');
+    expect(game.pluck.mock.calls).toEqual([[2], [2, { muted: true }]]);
+  });
+
+  it.each(['key', 'pointer', 'focused button'])('judges a %s pluck with one sound', async (input) => {
+    const game = await setUp();
+    await game.start();
+    const string = game.box.querySelectorAll<HTMLButtonElement>('.s')[0]!;
+    const act = () => {
+      if (input === 'key') game.press('s');
+      else if (input === 'pointer') string.dispatchEvent(new MouseEvent('pointerdown', { button: 0, cancelable: true }));
+      else string.click();
+    };
+
+    act(); // too early
+    expect(game.pluck.mock.calls).toEqual([[0, { muted: true }]]);
+    expect(game.hits()).toBe('0');
+
+    game.pluck.mockClear();
+    game.at(due(0));
+    act();
+    expect(game.pluck.mock.calls).toEqual([[0]]);
+    expect(game.hits()).toBe('1');
+    expect(game.arcs().some((arc) => arc.x === 50 && arc.radius === BIG_RADIUS && arc.y === 500)).toBe(false);
+  });
+
+  it('sounds nothing for missed notes, and each small note once after a hit', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(due(0));
+    game.press('s'); // hits NOTES[0]; NOTES[2] is missed
+    game.pluck.mockClear();
+
+    for (let t = 0; t <= 2700; t += 50) {
+      game.at(due(t));
+      game.at(due(t));
+    }
+    // Only NOTES[1], the ornament of the hit note.
+    expect(game.pluck.mock.calls).toEqual([[1]]);
+
+    // The game goes on.
+    game.at(due(bigOnString3.timeMs));
+    game.press('f');
+    expect(game.hits()).toBe('2');
+  });
+
+  it('runs the whole lead-in and song, stops, and starts afresh', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(due(0));
+    game.press('s');
+    game.at(48_599);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.pending.size).toBe(1);
+
+    game.pluck.mockClear();
+    game.at(48_600);
+    expect(game.pending.size).toBe(0);
+    expect(document.body.dataset.state).toBeUndefined();
+    expect(game.button.hidden).toBe(false);
+    expect(document.querySelector('.notes')).toBeNull();
+    expect(game.pluck).not.toHaveBeenCalled();
+    game.press('s'); // trying the strings again
+    expect(game.pluck.mock.calls).toEqual([[0]]);
+
+    await game.start();
+    game.button.click();
+    await settle();
+    expect(game.hits()).toBe('0');
+    expect(game.pending.size).toBe(1);
+    expect(document.querySelectorAll('.notes')).toHaveLength(1);
+
+    game.pluck.mockClear();
+    game.at(due(1500)); // NOTES[1] is due, and its big note was hit only in the first run
+    expect(game.pluck).not.toHaveBeenCalled();
+    game.at(due(1800));
+    game.press('s'); // NOTES[2], on string 1
+    expect(game.pluck.mock.calls).toEqual([[0]]);
+    expect(game.hits()).toBe('1');
+  });
+});
 
 describe('Play', () => {
   beforeEach(() => {

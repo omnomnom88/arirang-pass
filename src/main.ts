@@ -13,8 +13,9 @@ if (canvas) {
 let audio: Audio | undefined;
 const getAudio = () => (audio ??= createAudio());
 
-const strings = document.querySelector<HTMLElement>('#strings');
-if (strings) setUpInstrument(strings, getAudio);
+const button = document.querySelector<HTMLButtonElement>('.play');
+const play = button ? setUpPlay(button, getAudio) : undefined;
 
-const play = document.querySelector<HTMLButtonElement>('.play');
-if (play) setUpPlay(play, getAudio);
+// While the song runs, Play judges the plucks.
+const strings = document.querySelector<HTMLElement>('#strings');
+if (strings) setUpInstrument(strings, getAudio, (index) => play?.pluck(index) ?? false);
