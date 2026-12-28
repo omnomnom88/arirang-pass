@@ -1,3 +1,13 @@
+import { NOTES } from './song';
+
+/** Indices in NOTES of the big notes, in song order: the nth one paints stroke n. */
+const BIG_NOTES = NOTES.flatMap((note, index) => (note.size === 'big' ? [index] : []));
+
+/** Which strokes are painted, given the NOTES indices of the notes hit: one slot per big note. */
+export function strokeSlots(hit: ReadonlySet<number>): boolean[] {
+  return BIG_NOTES.map((index) => hit.has(index));
+}
+
 /** Logical size of the painting; the canvas is scaled to fit its panel. */
 const WIDTH = 600;
 const HEIGHT = 280;

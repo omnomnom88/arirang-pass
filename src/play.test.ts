@@ -57,6 +57,7 @@ describe('the song', () => {
     delete document.body.dataset.state;
     delete document.body.dataset.audio;
     delete document.body.dataset.hits;
+    delete document.body.dataset.strokes;
     document.body.innerHTML = '';
   });
 
@@ -324,6 +325,33 @@ describe('the song', () => {
     game.press('s');
     expect(game.pluck.mock.calls).toEqual([[0]]);
     expect(game.hits()).toBe('0');
+  });
+
+  it('publishes which strokes the hit big notes have painted, until the song ends', async () => {
+    const strokes = () => document.body.dataset.strokes;
+    const none = '0'.repeat(32);
+    const second = `01${'0'.repeat(30)}`;
+    const secondBig = NOTES.filter((note) => note.size === 'big')[1]!;
+    const game = await setUp();
+    expect(strokes()).toBeUndefined();
+    await game.start();
+    expect(strokes()).toBe(none);
+
+    game.press('s'); // too early: a miss
+    expect(strokes()).toBe(none);
+
+    game.at(due(secondBig.timeMs));
+    game.press('sdfjkl'[secondBig.string - 1]!);
+    expect(strokes()).toBe(second);
+
+    game.press('sdfjkl'[secondBig.string - 1]!); // already hit: a miss
+    expect(strokes()).toBe(second);
+
+    game.at(48_600);
+    expect(strokes()).toBeUndefined();
+
+    await game.start();
+    expect(strokes()).toBe(none);
   });
 
   it('runs the whole lead-in and song, stops, and starts afresh', async () => {
