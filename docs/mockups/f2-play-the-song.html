@@ -1,0 +1,187 @@
+<!doctype html>
+<!-- Flow Factory kickoff mockup of omnomnom88/arirang-pass: F2 Play the song, version 1, approved by omnomnom88. A reference for building the screen, not production code. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arirang Pass · Play the song</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.4}
+.app{max-width:1100px;margin:0 auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h1{font-family:var(--font-heading);font-size:20px;margin:0;font-weight:600}
+.nav{font-size:12px;color:var(--muted)}
+.nav b{color:var(--fg);border-bottom:2px solid var(--accent)}
+button{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px 14px;cursor:pointer;min-height:40px}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.panel p{margin:0}
+.panel .btns{display:flex;gap:8px;flex-wrap:wrap}
+.status{font-size:15px;min-height:22px}
+.stage{display:flex;flex-direction:column;gap:12px}
+@media(min-width:800px){.stage{flex-direction:row;align-items:stretch}.paint{flex:1 1 50%}.play{flex:1 1 50%}}
+.paint{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:8px;display:flex;flex-direction:column}
+.paint svg{width:100%;height:auto;max-height:190px;flex:1;min-height:0}
+@media(min-width:800px){.paint svg{max-height:none}}
+.paint .cap{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.play{display:flex;flex-direction:column;gap:6px;min-width:0}
+.drums{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.drums i{width:12px;height:12px;border-radius:50%;border:1px solid var(--fg);display:inline-block}
+.drums i.on{background:var(--fg)}
+.drums i.first{border-width:2px}
+.lanes{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;height:400px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:6px}
+@media(min-width:800px){.lanes{height:460px}}
+.lane{display:flex;flex-direction:column;min-width:0;cursor:pointer;touch-action:manipulation}
+.fall{flex:1;position:relative;overflow:hidden;border-bottom:4px solid var(--fg)}
+.str{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fg);transform-origin:50% 100%}
+.lane.swing .str{background:var(--accent);width:4px;margin-left:-2px;animation:sw .25s ease-out}
+.reduce .lane.swing .str{animation:none;width:3px;margin-left:-1.5px}
+@keyframes sw{0%{transform:skewX(10deg)}40%{transform:skewX(-7deg)}100%{transform:skewX(0)}}
+.bridge{position:absolute;left:18%;right:18%;bottom:0;height:8px;background:var(--fg);border-radius:2px 2px 0 0;opacity:.75}
+.note{position:absolute;left:50%;top:0;border-radius:50%;will-change:transform;display:none}
+.note.big{width:30px;height:30px;margin-left:-15px;margin-top:-15px;background:var(--fg)}
+.note.small{width:13px;height:13px;margin-left:-6.5px;margin-top:-6.5px;background:var(--surface);border:2px solid var(--muted)}
+.note.hit{opacity:.15}
+.note.silent{opacity:.2}
+.key{margin-top:4px;border:1px solid var(--fg);border-radius:var(--radius);background:var(--surface);text-align:center;padding:6px 0;font-size:13px;line-height:1.2}
+.key b{display:block;font-size:16px;font-family:var(--font-heading)}
+.lane.swing .key{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.legend{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.dot{display:inline-block;border-radius:50%;vertical-align:middle;margin-right:4px}
+.dot.b{width:14px;height:14px;background:var(--fg)}
+.dot.s{width:9px;height:9px;border:2px solid var(--muted);background:var(--surface)}
+.bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden}
+.bar div{height:100%;background:var(--fg);width:0}
+.hidden{display:none!important}
+</style></head><body>
+<div class="app" id="app">
+<header><h1>Arirang Pass</h1>
+<div class="nav">Start and try the strings → <b>Play the song</b> → See the result</div></header>
+
+<div class="panel" id="panel">
+ <div><p id="ptitle"><b>Play the song</b></p><p class="status" id="pmsg" aria-live="polite"></p></div>
+ <div class="btns" id="pbtns"></div>
+</div>
+
+<div class="stage">
+ <section class="paint" aria-label="Painting">
+  <div class="cap"><span>Painting</span><span id="cnt">0 of 32 strokes</span></div>
+  <svg id="art" viewBox="0 0 200 120" role="img" aria-label="Ink mountain pass, built from your hits">
+   <path id="guide" d="M5 110 L45 50 L70 80 L105 30 L140 75 L165 55 L195 110" fill="none" stroke="var(--border)" stroke-width="1" stroke-dasharray="3 4"/>
+   <g id="strokes"></g>
+   <circle id="sun" cx="155" cy="22" r="10" fill="var(--accent)" class="hidden"/>
+  </svg>
+  <div class="cap"><span id="emp">Empty paper: each Great or Good hit adds one stroke.</span></div>
+ </section>
+
+ <section class="play" aria-label="Strings">
+  <div class="drums"><span id="dlabel">Drums · semachi</span><span id="dots"></span></div>
+  <div class="bar"><div id="prog"></div></div>
+  <div class="lanes" id="lanes"></div>
+  <div class="legend"><span><span class="dot b"></span>Big note: pluck it</span><span><span class="dot s"></span>Small note: sounds after a hit</span><span>Keys 1–6 or tap a string · Esc pauses</span></div>
+ </section>
+</div>
+<div class="panel"><label><input type="checkbox" id="snd" checked> Sound on</label><span id="ln" class="nav">Nothing is ever lost: a miss only means no stroke.</span></div>
+</div>
+<script>
+const BAR=2.7,STEP=.3,LEAD=2*BAR,EARLY=3.6,LINE=.22,GREAT=.09,SONGLEN=43.2;
+const NAMES=['D4','E4','G4','A4','B4','D5'];
+// song data: 32 big + 28 small notes
+const mel=[3,3,4,3,2,1,2,3,4,3,2,1,0,1,2,2,3,3,4,5,4,3,2,3,2,1,0,1,2,1,0,0];
+const notes=[];let bi=0;
+for(let b=0;b<16;b++){
+ for(const k of [0,4]){const s=mel[bi++];notes.push({t:b*BAR+k*STEP,s,big:true,bi:bi-1});}
+ if(b<14){for(const k of [2,6]){const prev=notes.filter(n=>n.big).slice(-1)[0];notes.push({t:b*BAR+k*STEP,s:Math.min(5,Math.max(0,prev.s+(k==2?1:-1))),big:false,bi:prev.bi});}}
+}
+notes.sort((a,b)=>a.t-b.t);
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduce)$('app').classList.add('reduce');
+// lanes
+const lanes=$('lanes'),laneEls=[],falls=[];
+for(let i=0;i<6;i++){
+ const l=document.createElement('div');l.className='lane';
+ l.innerHTML='<div class="fall"><div class="str"></div><div class="bridge"></div></div><div class="key"><b>'+(i+1)+'</b>'+NAMES[i]+'</div>';
+ l.addEventListener('pointerdown',e=>{e.preventDefault();pluck(i)});
+ lanes.appendChild(l);laneEls.push(l);falls.push(l.firstChild);
+}
+notes.forEach(n=>{const d=document.createElement('div');d.className='note '+(n.big?'big':'small');falls[n.s].appendChild(d);n.el=d;});
+// dots
+for(let i=0;i<9;i++){const d=document.createElement('i');if(i==0)d.className='first';$('dots').appendChild(d);}
+const dots=[...$('dots').children];
+// painting strokes
+const ridge=x=>{const pts=[[5,110],[45,50],[70,80],[105,30],[140,75],[165,55],[195,110]];for(let i=0;i<6;i++){const[a,b]=[pts[i],pts[i+1]];if(x>=a[0]&&x<=b[0])return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);}return 110;};
+const strokes=[];
+for(let i=0;i<32;i++){const x=12+i*(176/31),y=ridge(x)+6+(i%3)*9;
+ const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+ p.setAttribute('d','M'+x.toFixed(1)+' '+y.toFixed(1)+' l3 11');p.setAttribute('stroke','var(--fg)');p.setAttribute('stroke-width',3+(i%2));p.setAttribute('stroke-linecap','round');p.setAttribute('fill','none');p.setAttribute('opacity',.55+(i%3)*.15);p.style.display='none';
+ $('strokes').appendChild(p);strokes.push(p);}
+let phase='ready',T=-LEAD,rt=0,last=0,hits=0,great=0,missed=0,demo=false,raf=0;
+function setPanel(msg,btns){$('pmsg').textContent=msg;const w=$('pbtns');w.innerHTML='';btns.forEach(([t,f,pri])=>{const b=document.createElement('button');b.textContent=t;if(pri)b.className='primary';b.onclick=f;w.appendChild(b);});}
+function say(m){if(phase==='play')$('pmsg').textContent=m;}
+function ready(){phase='ready';T=-LEAD;hits=0;great=0;missed=0;notes.forEach(n=>{n.done=false;n.hit=false;n.el.className='note '+(n.big?'big':'small');});
+ strokes.forEach(s=>s.style.display='none');$('sun').classList.add('hidden');$('emp').textContent='Empty paper: each Great or Good hit adds one stroke.';$('cnt').textContent='0 of 32 strokes';
+ setPanel('Two bars of drums come first, then the notes glide down. You cannot fail.',[['Start the song',start,1],['Let the demo play',()=>{demo=true;start()}]]);render();}
+function start(){phase='play';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);playingPanel();}
+function playingPanel(){setPanel('Drums alone… get ready.',[['Pause (Esc)',pause]]);}
+function pause(){if(phase!=='play')return;phase='pause';setPanel('Paused. When you resume, one bar of drums plays first.',[['Resume',resume,1],['Start over',()=>{demo=false;ready()}]]);}
+function resume(){phase='resume';rt=0;last=performance.now();setPanel('One bar of drums, then the notes carry on…',[]);raf=requestAnimationFrame(loop);}
+function finish(){phase='done';demo=false;const sun=hits===32;
+ setPanel('Song finished: '+hits+' of 32 strokes'+(sun?' · red sun!':'')+'. '+(missed?missed+' big notes passed by, and that is fine.':''),[['See the result',()=>{$('pmsg').textContent='→ Next flow: See the result (not drawn here).'},1],['Play again',ready]]);render();}
+function pluck(s){
+ if(phase!=='play')return;
+ laneEls[s].classList.remove('swing');void laneEls[s].offsetWidth;laneEls[s].classList.add('swing');
+ let best=null;notes.forEach(n=>{if(n.big&&!n.done&&n.s===s){const d=Math.abs(n.t-T);if(d<=LINE&&(!best||d<Math.abs(best.t-T)))best=n;}});
+ if(best){best.done=best.hit=true;best.el.classList.add('hit');hits++;const g=Math.abs(best.t-T)<=GREAT;if(g)great++;
+  strokes[hits-1].style.display='';$('cnt').textContent=hits+' of 32 strokes';$('emp').textContent=hits===32?'All 32: the red sun rises.':'Stroke '+hits+' added.';
+  if(hits===32)$('sun').classList.remove('hidden');
+  say((g?'Great':'Good')+' · '+NAMES[s]+(snd()?'':' (sound off)'));
+ }else{say('Muted pluck: no penalty.');}
+}
+const snd=()=>$('snd').checked;
+function loop(now){
+ if(phase!=='play'&&phase!=='resume')return;
+ const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(phase==='resume'){rt+=dt;if(rt>=BAR){phase='play';playingPanel();$('pmsg').textContent='Back in the song.';}}
+ else{T+=dt;
+  if(demo){notes.forEach(n=>{if(n.big&&!n.done&&n.t-T<=0.03&&n.bi%7!==4){pluck(n.s);}});}
+  notes.forEach(n=>{if(n.done)return;
+   if(n.big&&T>n.t+LINE){n.done=true;missed++;say('Missed: nothing sounds, the song continues.');}
+   else if(!n.big&&T>=n.t){n.done=true;const bn=notes.find(x=>x.big&&x.bi===n.bi);if(bn&&bn.hit){n.el.classList.add('hit');}else n.el.classList.add('silent');}});
+  if(T>=SONGLEN+.4){render();finish();return;}
+ }
+ render();raf=requestAnimationFrame(loop);
+}
+function render(){
+ const H=falls[0].clientHeight;
+ notes.forEach(n=>{const e=n.t-T;if(e>EARLY||e<-.5){n.el.style.display='none';return;}
+  n.el.style.display='block';n.el.style.transform='translateY('+((1-e/EARLY)*H)+'px)';});
+ let ct=phase==='resume'?rt:(T+LEAD),step=Math.floor((ct%BAR)/STEP);
+ dots.forEach((d,i)=>d.className=(i===0?'first ':'')+((phase==='play'||phase==='resume')&&i===step?'on':''));
+ $('dlabel').textContent=phase==='resume'?'Resume bar · drums alone':(T<0&&phase!=='ready'?'Lead-in · drums alone':'Drums · semachi');
+ $('prog').style.width=Math.max(0,Math.min(1,T/SONGLEN))*100+'%';
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){phase==='play'?pause():phase==='pause'&&resume();return;}
+ if(e.key===' '&&phase==='ready'){e.preventDefault();start();return;}
+ if(/^[1-6]$/.test(e.key))pluck(+e.key-1);
+});
+addEventListener('resize',render);
+ready();
+</script><style id="flow-factory-style">
+/* Flow Factory kickoff style: Celadon Ink. Mockups use only these. */
+:root {
+  --bg: #dde3dc;
+  --surface: #eaeee8;
+  --fg: #1b1d1f;
+  --muted: #4b5450;
+  --accent: #2a3a78;
+  --accent-fg: #f4f6f2;
+  --border: #a9b3ab;
+  --radius: 4px;
+  --font-heading: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+h1, h2, h3, h4 { font-family: var(--font-heading); }
+</style>
+</body></html>
