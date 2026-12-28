@@ -5,8 +5,10 @@ import { STRING_FREQUENCIES_HZ, karplusStrong } from './synth';
 export type StringIndex = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface PluckOptions {
-  /** A quiet pluck, for one that hits no note. */
+  /** A quiet pluck that is cut short, for one that hits no note. */
   readonly muted?: boolean;
+  /** Vibrato, for a long note. A muted pluck has none. */
+  readonly vibrato?: boolean;
 }
 
 export interface Audio {
@@ -27,6 +29,13 @@ export interface Audio {
 const PLUCK_SECONDS = 1.5;
 const GAIN = 0.7;
 const MUTED_GAIN = 0.15;
+/** A muted pluck fades to MUTED_END_GAIN (an exponential ramp cannot reach 0) and stops. */
+const MUTED_SECONDS = 0.25;
+const MUTED_END_GAIN = 0.001;
+const VIBRATO_HZ = 4.7;
+const VIBRATO_DELAY_SECONDS = 0.25;
+/** The swing of the playback rate, as a part of it: about 10 cents. */
+const VIBRATO_DEPTH = 0.006;
 /** A browser may leave resume() pending; the game does not wait for it longer than this. */
 export const START_TIMEOUT_MS = 1000;
 
@@ -106,7 +115,7 @@ export function createAudio(): Audio {
     start,
     clockMs: () => (context.state === 'running' ? context.currentTime * 1000 : null),
     latencyMs: () => readLatencyMs(context),
-    pluck(string, { muted = false } = {}) {
+    pluck(string, { muted = false, vibrato = false } = {}) {
       unlock();
       const source = context.createBufferSource();
       source.buffer = bufferFor(string);
@@ -114,7 +123,33 @@ export function createAudio(): Audio {
       gain.gain.value = muted ? MUTED_GAIN : GAIN;
       source.connect(gain);
       gain.connect(context.destination);
-      source.start(context.currentTime);
+      const now = context.currentTime;
+      source.start(now);
+      if (muted) {
+        gain.gain.setValueAtTime(MUTED_GAIN, now);
+        gain.gain.exponentialRampToValueAtTime(MUTED_END_GAIN, now + MUTED_SECONDS);
+        source.stop(now + MUTED_SECONDS);
+      }
+
+      let modulator: OscillatorNode | undefined;
+      let depth: GainNode | undefined;
+      if (vibrato && !muted) {
+        modulator = context.createOscillator();
+        modulator.frequency.value = VIBRATO_HZ;
+        depth = context.createGain();
+        depth.gain.value = VIBRATO_DEPTH * source.playbackRate.value;
+        modulator.connect(depth);
+        depth.connect(source.playbackRate);
+        modulator.start(now + VIBRATO_DELAY_SECONDS);
+      }
+
+      source.onended = () => {
+        modulator?.stop();
+        modulator?.disconnect();
+        depth?.disconnect();
+        source.disconnect();
+        gain.disconnect();
+      };
     },
   };
 }

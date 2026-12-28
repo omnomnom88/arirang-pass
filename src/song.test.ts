@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Runs without a DOM, so the song data cannot depend on the browser.
 import { describe, expect, it } from 'vitest';
-import { NOTES, STRING_PITCHES, songDurationSeconds, type SmallNote } from './song';
+import { NOTES, STRING_PITCHES, noteLengthThirds, songDurationSeconds, type SmallNote } from './song';
 
 const bigNotes = NOTES.filter((note) => note.size === 'big');
 const smallNotes = NOTES.filter((note): note is SmallNote => note.size === 'small');
@@ -9,6 +9,21 @@ const smallNotes = NOTES.filter((note): note is SmallNote => note.size === 'smal
 describe('song timing', () => {
   it('lasts 16 bars of 9 thirds of 0.3 s: 43.2 s', () => {
     expect(songDurationSeconds()).toBe(43.2);
+  });
+});
+
+describe('note length', () => {
+  it('counts the thirds from a note to the next one', () => {
+    expect(noteLengthThirds(0)).toBe(5);
+    // Bar 6 opens with a note on third 0 and the next on third 2.
+    const index = NOTES.findIndex((note) => note.timeMs === 5 * 2700);
+    expect(NOTES[index + 1]!.timeMs - NOTES[index]!.timeMs).toBe(600);
+    expect(noteLengthThirds(index)).toBe(2);
+  });
+
+  it('counts the last note to the end of the song', () => {
+    expect(NOTES.at(-1)!.timeMs).toBe(40_500);
+    expect(noteLengthThirds(NOTES.length - 1)).toBe(9);
   });
 });
 

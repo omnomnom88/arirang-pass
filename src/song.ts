@@ -122,3 +122,9 @@ function buildNotes(): readonly Note[] {
 
 /** All notes of the song, in chronological order. */
 export const NOTES: readonly Note[] = buildNotes();
+
+/** The length of NOTES[i] in thirds: up to the next note, or for the last one the song's end. */
+export function noteLengthThirds(i: number): number {
+  const endMs = NOTES[i + 1]?.timeMs ?? songDurationSeconds() * 1000;
+  return (endMs - NOTES[i]!.timeMs) / THIRD_MS;
+}

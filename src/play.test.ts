@@ -6,7 +6,7 @@ import { START_TIMEOUT_MS, createAudio, type Audio } from './audio';
 import { setUpInstrument } from './instrument';
 import { BIG_RADIUS, SMALL_RADIUS } from './notes';
 import { setUpPlay } from './play';
-import { NOTES } from './song';
+import { NOTES, noteLengthThirds } from './song';
 
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 const NOTE = 'Sound will turn on when you press Play';
@@ -175,14 +175,34 @@ describe('the song', () => {
     game.press('f');
 
     expect(game.hits()).toBe('1');
-    expect(game.pluck.mock.calls).toEqual([[2]]);
+    expect(game.pluck.mock.calls).toEqual([[2, { vibrato: true }]]);
     const string = game.box.querySelectorAll('.s')[2]!;
     expect([...string.classList]).toEqual(expect.arrayContaining(['on', 'swing']));
     expect(document.querySelector('.msg')!.textContent).toBe('Good · G4');
 
     game.press('f');
     expect(game.hits()).toBe('1');
-    expect(game.pluck.mock.calls).toEqual([[2], [2, { muted: true }]]);
+    expect(game.pluck.mock.calls).toEqual([[2, { vibrato: true }], [2, { muted: true }]]);
+  });
+
+  it('asks for vibrato on each note of length 5+, hit or ornament, and on no other', async () => {
+    const game = await setUp();
+    await game.start();
+    // Every big note is hit on time, so every small note sounds as its ornament.
+    for (let t = 0; t <= NOTES.at(-1)!.timeMs; t += 100) {
+      game.at(due(t));
+      const note = NOTES.find((candidate) => candidate.timeMs === t);
+      if (note?.size === 'big') game.press('sdfjkl'[note.string - 1]!);
+    }
+
+    expect(game.pluck.mock.calls).toEqual(
+      NOTES.map((note, i) => [note.string - 1, { vibrato: noteLengthThirds(i) >= 5 }]),
+    );
+    // The first hit is long; the ornament after it is short.
+    expect(game.pluck.mock.calls.slice(0, 2)).toEqual([
+      [0, { vibrato: true }],
+      [1, { vibrato: false }],
+    ]);
   });
 
   it.each(['key', 'pointer', 'focused button'])('judges a %s pluck with one sound', async (input) => {
@@ -202,7 +222,7 @@ describe('the song', () => {
     game.pluck.mockClear();
     game.at(due(0));
     act();
-    expect(game.pluck.mock.calls).toEqual([[0]]);
+    expect(game.pluck.mock.calls).toEqual([[0, { vibrato: true }]]);
     expect(game.hits()).toBe('1');
     expect(game.arcs().some((arc) => arc.x === 50 && arc.radius === BIG_RADIUS && arc.y === 500)).toBe(false);
   });
@@ -219,7 +239,7 @@ describe('the song', () => {
       game.at(due(t));
     }
     // Only NOTES[1], the ornament of the hit note.
-    expect(game.pluck.mock.calls).toEqual([[1]]);
+    expect(game.pluck.mock.calls).toEqual([[1, { vibrato: false }]]);
 
     // The game goes on.
     game.at(due(bigOnString3.timeMs));
@@ -385,7 +405,7 @@ describe('the song', () => {
     expect(game.pluck).not.toHaveBeenCalled();
     game.at(due(1800));
     game.press('s'); // NOTES[2], on string 1
-    expect(game.pluck.mock.calls).toEqual([[0]]);
+    expect(game.pluck.mock.calls).toEqual([[0, { vibrato: false }]]);
     expect(game.hits()).toBe('1');
   });
 });
