@@ -1,0 +1,27 @@
+# Written by Flow Factory's kickoff: runs the project's tests on every pull request.
+# Flow Factory requires the `test` check before it merges. Agents can't change
+# this file; people can.
+name: ci
+'on':
+  pull_request: null
+  push:
+    branches:
+    - main
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install
+      if: hashFiles('package.json') != ''
+      run: npm ci || npm install
+    - name: Test
+      if: hashFiles('package.json') != ''
+      run: npm test
+    - name: Nothing to test yet
+      if: hashFiles('package.json') == ''
+      run: 'echo "No package.json yet: the first milestone adds the project and its
+        tests."'

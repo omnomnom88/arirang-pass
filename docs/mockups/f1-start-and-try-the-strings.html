@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- Flow Factory kickoff mockup of omnomnom88/arirang-pass: F1 Start and try the strings, version 1, approved by omnomnom88. A reference for building the screen, not production code. -->
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arirang Pass · F1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 20px 4px;text-align:center}
+h1{font-family:var(--font-heading);font-size:clamp(28px,5vw,44px);margin:0;font-weight:600}
+.sub{color:var(--muted);margin:4px 0 0;font-size:15px}
+main{flex:1;display:flex;gap:16px;padding:12px 20px 20px;max-width:1100px;width:100%;margin:0 auto;flex-direction:column}
+@media(min-width:800px){main{flex-direction:row;align-items:stretch}.paint{flex:1}.stage{flex:1.2}}
+.paint{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;min-height:150px;text-align:center}
+.paint svg{width:100%;max-width:360px;height:auto}
+.paint p{margin:6px 0 0;color:var(--muted);font-size:14px}
+.stage{display:flex;flex-direction:column;gap:12px}
+.strings{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;padding:10px 6px 0;height:300px;position:relative}
+.s{flex:1;display:flex;flex-direction:column;align-items:center;border:0;background:none;color:var(--fg);font:inherit;cursor:pointer;padding:0;position:relative}
+.s:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--radius)}
+.line{flex:1;width:3px;background:var(--fg);border-radius:2px;transform-origin:top center}
+.s.on .line{background:var(--accent);width:4px}
+.s.on.swing .line{animation:sw .35s ease-out}
+.s.on.swing.calm .line{animation:none}
+@keyframes sw{0%{transform:translateX(-6px)}30%{transform:translateX(5px)}60%{transform:translateX(-3px)}100%{transform:none}}
+.bridge{width:70%;max-width:44px;height:10px;background:var(--fg);border-radius:var(--radius);margin-top:-2px}
+.key{margin:8px 0 10px;width:70%;max-width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid var(--fg);border-radius:var(--radius);background:var(--bg)}
+.s.on .key{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.note{font-size:11px;color:var(--muted)}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.msg{flex:1;min-width:180px;font-size:15px;color:var(--muted);min-height:22px}
+.msg.err{color:var(--fg);border-left:3px solid var(--accent);padding-left:8px}
+button.play{background:var(--accent);color:var(--accent-fg);border:0;border-radius:var(--radius);font:inherit;font-weight:700;font-size:20px;padding:14px 40px;cursor:pointer;min-height:52px}
+button.play:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+.chip{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--muted)}
+.chip.live .dot{background:var(--accent);border-color:var(--accent)}
+.tools{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+label{display:flex;gap:6px;align-items:center}
+.playing .strings{border-color:var(--accent)}
+.hud{font-size:14px;color:var(--fg)}
+</style></head><body>
+<header><h1>아리랑 · Arirang</h1><p class="sub" id="sub">Pluck any string to hear it. Then press Play.</p></header>
+<main id="m">
+<section class="paint" aria-label="Painting area">
+<svg viewBox="0 0 300 140" aria-hidden="true"><rect x="1" y="1" width="298" height="138" rx="4" fill="none" stroke="var(--border)" stroke-dasharray="4 5"/><path d="M20 120 L90 60 L130 100 L190 40 L280 120" fill="none" stroke="var(--border)" stroke-width="2" stroke-dasharray="3 5"/><circle cx="235" cy="35" r="12" fill="none" stroke="var(--border)" stroke-dasharray="3 4"/></svg>
+<p id="pt">Your mountain pass will appear here, one stroke per big note. You cannot fail.</p></section>
+<section class="stage">
+<div class="strings" id="strings" role="group" aria-label="Six strings"></div>
+<div class="bar"><div class="msg" id="msg">Sound is off until you pluck or press Play.</div>
+<button class="play" id="play">Play</button></div>
+<div class="tools"><div class="chip" id="chip"><span class="dot"></span><span id="ct">Audio locked</span></div>
+<label><input type="checkbox" id="rm"> Reduced motion</label><span>Keys: S D F J K L</span></div>
+</section></main>
+<script>
+var N=[["S","D4",293.66],["D","E4",329.63],["F","G4",392],["J","A4",440],["K","B4",493.88],["L","D5",587.33]];
+var ctx=null,playing=false,plucked=0;
+var box=document.getElementById('strings'),msg=document.getElementById('msg'),els=[];
+N.forEach(function(n,i){var b=document.createElement('button');b.className='s';b.setAttribute('aria-label','String '+(i+1)+', '+n[1]+', key '+n[0]);
+b.innerHTML='<span class="line"></span><span class="bridge"></span><span class="key">'+n[0]+'</span><span class="note">'+n[1]+'</span>';
+b.addEventListener('pointerdown',function(e){e.preventDefault();pluck(i)});
+b.addEventListener('keydown',function(e){if(e.key===' '||e.key==='Enter'){e.preventDefault();pluck(i)}});
+box.appendChild(b);els.push(b)});
+function unlock(){if(!ctx){try{ctx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){ctx=null}}
+if(ctx&&ctx.resume)ctx.resume();setChip()}
+function setChip(){var c=document.getElementById('chip');var on=!!ctx;c.className='chip'+(on?' live':'');document.getElementById('ct').textContent=on?'Audio on':'Audio locked'}
+function tone(f){if(!ctx)return;var t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;
+g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+1.2);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+1.3)}
+function pluck(i){unlock();if(!ctx){msg.className='msg err';msg.textContent='This browser blocked sound. You can still play with the keys and watch the strings.'}else{msg.className='msg';msg.textContent='String '+(i+1)+' · '+N[i][1]+(playing?'':' — try another, or press Play.')}
+tone(N[i][2]);plucked++;var e=els[i];e.classList.remove('on','swing');void e.offsetWidth;e.classList.add('on','swing');
+e.classList.toggle('calm',document.getElementById('rm').checked);
+clearTimeout(e._t);e._t=setTimeout(function(){e.classList.remove('on','swing')},450)}
+document.addEventListener('keydown',function(e){if(e.repeat||e.target.tagName==='INPUT')return;var k=e.key.toUpperCase();for(var i=0;i<6;i++)if(N[i][0]===k){pluck(i)}});
+var pb=document.getElementById('play');
+pb.addEventListener('click',function(){unlock();playing=true;document.getElementById('m').className='playing';
+document.getElementById('sub').textContent='Now playing · 43.2 seconds · 32 big notes';
+document.getElementById('pt').textContent='Painting: 0 / 32 strokes';
+pb.textContent='Playing…';pb.disabled=true;
+msg.className='msg hud';msg.textContent='Sound is on. Lead-in: 2 bars of drums, then the song begins.';
+[0,.3,.6,.9].forEach(function(d,i){setTimeout(function(){tone([293.66,392,440,587.33][i])},d*1000)})});
+</script><style id="flow-factory-style">
+/* Flow Factory kickoff style: Celadon Ink. Mockups use only these. */
+:root {
+  --bg: #dde3dc;
+  --surface: #eaeee8;
+  --fg: #1b1d1f;
+  --muted: #4b5450;
+  --accent: #2a3a78;
+  --accent-fg: #f4f6f2;
+  --border: #a9b3ab;
+  --radius: 4px;
+  --font-heading: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+h1, h2, h3, h4 { font-family: var(--font-heading); }
+</style>
+</body></html>

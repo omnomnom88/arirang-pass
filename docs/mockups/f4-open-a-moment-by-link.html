@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- Flow Factory kickoff mockup of omnomnom88/arirang-pass: F4 Open a moment by link, version 1, approved by omnomnom88. A reference for building the screen, not production code. --><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arirang Pass · F4</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.4}
+h1,h2{font-family:var(--font-heading);margin:0;font-weight:600}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+.nav{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px;font-size:13px}
+.nav span{padding:4px 10px;border:1px solid var(--border);border-radius:var(--radius);color:var(--muted)}
+.nav .on{background:var(--fg);color:var(--bg)}
+.bar{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px}
+.url{display:flex;gap:6px;margin-top:6px}
+.url input{flex:1;min-width:0;font:inherit;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--fg)}
+button{font:inherit;cursor:pointer;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);color:var(--fg)}
+button.go,button.sel{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.pre{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.msg{margin-top:8px;font-size:14px;color:var(--muted);min-height:20px}
+.msg.err{color:var(--fg);border-left:3px solid var(--accent);padding-left:8px}
+.stage{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+@media(min-width:800px){.stage.play{grid-template-columns:1fr 1.5fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px}
+svg{display:block;width:100%;height:auto}
+.hud{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px;gap:8px;flex-wrap:wrap}
+.big{font-family:var(--font-heading);font-size:28px}
+.res{text-align:center}.res svg{max-width:560px;margin:0 auto}
+.hide{display:none}
+</style></head><body><div class="wrap">
+<h1>Arirang Pass</h1>
+<div class="nav"><span>F1 Start and try the strings</span><span>F2 Play the song</span><span>F3 See the result</span><span class="on">F4 Open a moment by link</span></div>
+<div class="bar"><b>Open a link</b>
+<div class="pre" style="margin-top:6px">
+<button data-u="/?at=12.5&freeze=1">1 · Freeze at 12.5 s</button>
+<button data-u="/?auto=1">2 · Song plays itself</button>
+<button data-u="/?screen=result&hits=28">3 · Result, 28 hits</button>
+<button data-u="/?screen=result&hits=99">Error · hits=99</button></div>
+<div class="url"><input id="u" aria-label="Address" value="/?at=12.5&freeze=1"><button class="go" id="go">Open</button></div>
+<div class="msg" id="msg"></div></div>
+<div id="view"></div>
+</div>
+<script>
+var T=0.3,BAR=2.7,TOTAL=43.2,notes=[],strokes=[];
+for(var b=0;b<16;b++){var sm=b<12?[2,6]:[6];
+ [0,4].forEach(function(s,i){notes.push({t:+(b*BAR+s*T).toFixed(2),big:1,str:(b*2+i*3+b%3)%6})});
+ sm.forEach(function(s,i){notes.push({t:+(b*BAR+s*T).toFixed(2),big:0,str:(b*5+s)%6})});}
+notes.sort(function(a,b){return a.t-b.t});
+var bigs=notes.filter(function(n){return n.big});
+// 32 strokes: 4 ridges x 8
+for(var r=0;r<4;r++)for(var i=0;i<8;i++){var x=i*50,y=250-r*42,h=[18,34,22,40,26,36,20,30][(i+r*3)%8]*(1+r*0.2);
+ strokes.push('M'+(x+10)+' '+(y+(r?0:30))+' L'+(x+30)+' '+(y-h+(r?0:30))+' L'+(x+55)+' '+(y+(r?0:30)));}
+function painting(n){var s='<svg viewBox="0 0 420 290" role="img" aria-label="Ink painting, '+n+' of 32 strokes"><rect width="420" height="290" fill="var(--bg)" stroke="var(--border)"/>';
+ if(n>=32)s+='<circle cx="320" cy="60" r="26" fill="var(--sun,var(--accent))"/>';
+ for(var i=0;i<n;i++)s+='<path d="'+strokes[i]+'" fill="none" stroke="var(--fg)" stroke-width="'+(5-Math.floor(i/8)*.8)+'" stroke-linecap="round" stroke-linejoin="round" opacity="'+(1-Math.floor(i/8)*.18)+'"/>';
+ if(n==0)s+='<text x="210" y="150" text-anchor="middle" fill="var(--muted)" font-size="16">Your pass appears here</text>';
+ return s+'</svg>';}
+function strings(t){var s='<svg viewBox="0 0 600 230" role="img" aria-label="Six strings at '+t.toFixed(1)+' seconds"><rect width="600" height="230" fill="var(--surface)"/>',cur=-1,L=['A','S','D','J','K','L'];
+ notes.forEach(function(n){if(n.t<=t)cur=n.str});
+ for(var i=0;i<6;i++){var y=28+i*34,on=i==cur;
+  s+='<line x1="30" x2="590" y1="'+y+'" y2="'+y+'" stroke="'+(on?'var(--accent)':'var(--fg)')+'" stroke-width="'+(on?3:1.5)+'"/>';
+  s+='<rect x="78" y="'+(y-12)+'" width="6" height="24" rx="2" fill="var(--muted)"/>';
+  s+='<circle cx="48" cy="'+y+'" r="12" fill="var(--bg)" stroke="'+(on?'var(--accent)':'var(--fg)')+'" stroke-width="2"/><text x="48" y="'+(y+4)+'" text-anchor="middle" font-size="12" fill="var(--fg)">'+L[i]+'</text>';}
+ s+='<line x1="100" x2="100" y1="10" y2="220" stroke="var(--border)" stroke-dasharray="4 4"/>';
+ notes.forEach(function(n){var x=100+(n.t-t)*150;if(x<100||x>590)return;s+='<circle cx="'+x.toFixed(1)+'" cy="'+(28+n.str*34)+'" r="'+(n.big?11:5)+'" fill="var(--fg)"/>';});
+ return s+'</svg>';}
+var view=document.getElementById('view'),msg=document.getElementById('msg'),raf=0;
+function say(m,e){msg.textContent=m;msg.className='msg'+(e?' err':'')}
+function result(h){return '<div class="stage"><div class="card res"><h2>Arirang Pass</h2><div class="big">'+h+' of 32 strokes</div><p style="margin:4px 0 8px;color:var(--muted)">'+(h==32?'Every hit counted: the red sun is up.':'The sun rises when all 32 are played.')+'</p>'+painting(h)+'<p><button id="again">Play again</button></p></div></div>'}
+function play(t,hits,live){return '<div class="stage play"><div class="card"><div class="hud"><b>Ink painting</b><span>'+hits+' / 32</span></div>'+painting(hits)+'</div><div class="card"><div class="hud"><b>'+(live?'Playing itself':'Standing still')+'</b><span>'+t.toFixed(1)+' s / '+TOTAL+' s</span></div>'+strings(t)+'</div></div>'}
+function count(t){return bigs.filter(function(n){return n.t<=t}).length}
+function open(raw){cancelAnimationFrame(raw&&0);cancelAnimationFrame(raf);
+ var q=new URLSearchParams(raw.indexOf('?')>=0?raw.split('?')[1]:''),m;
+ if(q.get('screen')==='result'){var h=q.get('hits'),n=parseInt(h,10);
+  if(isNaN(n)||n<0||n>32){var c=isNaN(n)?0:Math.max(0,Math.min(32,n));say('hits='+h+' is not between 0 and 32. Showing '+c+' instead.',1);n=c}else say('Result for '+n+' hits. Same link, same picture every time.');
+  view.innerHTML=result(n);document.getElementById('again').onclick=function(){u.value='/';view.innerHTML='<div class="card" style="margin-top:12px">Back to the start screen (F1). Pick another link above.</div>';say('')};return}
+ if(q.get('auto')==='1'){say('auto=1: the song plays itself perfectly.');var st=performance.now();
+  (function f(now){var t=Math.min(TOTAL,(now-st)/1000*4);view.innerHTML=play(t,count(t),t<TOTAL);
+   if(t<TOTAL)raf=requestAnimationFrame(f);else{say('Done: 32 of 32 and a complete painting.');setTimeout(function(){if(u.value.indexOf('auto')>=0)view.innerHTML=result(32)},1800)}})(st);return}
+ if(q.has('at')){var a=parseFloat(q.get('at'));if(isNaN(a)||a<0||a>TOTAL){var c2=isNaN(a)?0:Math.max(0,Math.min(TOTAL,a));say('at='+q.get('at')+' is outside 0–43.2 s. Standing still at '+c2+' s instead.',1);a=c2}else say('Standing still at '+a+' s'+(q.get('freeze')==='1'?'. Nothing moves, so screenshots match.':'.'));
+  view.innerHTML=play(a,count(a),false);return}
+ say('Nothing to open in that link. Try one of the examples.',1);view.innerHTML=''}
+var u=document.getElementById('u');
+document.getElementById('go').onclick=function(){open(u.value)};
+u.onkeydown=function(e){if(e.key==='Enter')open(u.value)};
+document.querySelectorAll('[data-u]').forEach(function(b){b.onclick=function(){u.value=b.dataset.u;open(u.value)}});
+open(u.value);
+</script><style id="flow-factory-style">
+/* Flow Factory kickoff style: Celadon Ink. Mockups use only these. */
+:root {
+  --bg: #dde3dc;
+  --surface: #eaeee8;
+  --fg: #1b1d1f;
+  --muted: #4b5450;
+  --accent: #2a3a78;
+  --accent-fg: #f4f6f2;
+  --border: #a9b3ab;
+  --radius: 4px;
+  --font-heading: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+h1, h2, h3, h4 { font-family: var(--font-heading); }
+</style>
+</body></html>

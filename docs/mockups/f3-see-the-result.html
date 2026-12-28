@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- Flow Factory kickoff mockup of omnomnom88/arirang-pass: F3 See the result, version 1, approved by omnomnom88. A reference for building the screen, not production code. --><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arirang Pass – Result</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-body);line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-family:var(--font-heading);font-size:1.3rem;margin:0 0 4px}
+.demo{border:1px dashed var(--border);border-radius:var(--radius);padding:10px;margin-bottom:16px;font-size:.85rem;color:var(--muted)}
+.demo div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button{font:inherit;cursor:pointer;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface);color:var(--fg);padding:8px 12px;min-height:40px}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--fg);font-weight:700}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;text-align:center}
+svg{width:100%;height:auto;display:block;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius)}
+.count{font-family:var(--font-heading);font-size:2rem;margin:14px 0 2px}
+.sub{color:var(--muted);margin:0 0 14px}
+.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-size:1.1rem;padding:12px 28px}
+[hidden]{display:none!important}
+.ring{padding:40px 16px}
+</style></head><body><main>
+<h1>Arirang Pass</h1>
+<div class="demo">Mockup controls – pick how the song went, then press “Bar 16 rings out”.
+<div id="opts"></div></div>
+
+<section class="card ring" id="ring" aria-live="polite">
+<p class="count" style="font-size:1.4rem">Bar 16 of 16</p>
+<p class="sub">The last notes are ringing out… 43.2 s</p>
+<button class="primary" id="end">Bar 16 rings out</button>
+</section>
+
+<section class="card" id="res" hidden>
+<svg id="art" viewBox="0 0 400 260" role="img" aria-labelledby="alt"><title id="alt"></title></svg>
+<p class="count" id="n" aria-live="polite"></p>
+<p class="sub" id="msg"></p>
+<button class="primary" id="again">Play again</button>
+</section>
+<p id="restart" class="sub" hidden style="text-align:center;margin-top:12px"></p>
+</main>
+<script>
+var N=0,opts=[0,12,28,31,32],S='http://www.w3.org/2000/svg';
+var o=document.getElementById('opts');
+function sel(){[].forEach.call(o.children,function(b){b.setAttribute('aria-pressed',b.dataset.n==N)})}
+opts.forEach(function(v){var b=document.createElement('button');b.dataset.n=v;b.textContent=v==0?'Did nothing (0)':v==32?'All 32 hit':v+' hit';b.onclick=function(){N=v;sel();show('ring')};o.appendChild(b)});
+sel();
+function show(w){ring.hidden=w!='ring';res.hidden=w!='res';restart.hidden=true}
+function el(t,a,p){var e=document.createElementNS(S,t);for(var k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e}
+function draw(){
+ var s=art;[].slice.call(s.querySelectorAll('*')).forEach(function(c){if(c.tagName!='title')s.removeChild(c)});
+ var i=0;
+ for(var r=0;r<4;r++){
+  var base=110+r*38,prev=null;
+  for(var k=0;k<8;k++){
+   var x0=k*50,x1=x0+50;
+   var h=function(x){var d=Math.abs(x-200)/200;return base-(1-r*.15)*(60*d*d+22*Math.sin(x/37+r*2)+30*d)};
+   var y0=h(x0),y1=h(x1),on=i<N;
+   el('path',{d:'M'+x0+' '+y0+' Q'+(x0+25)+' '+(Math.min(y0,y1)-12)+' '+x1+' '+y1,fill:'none',
+    stroke:on?'var(--fg)':'var(--border)','stroke-width':on?(4-r*.6):1.5,'stroke-linecap':'round','stroke-dasharray':on?'none':'3 5'},s);
+   i++;
+  }
+ }
+ if(N==32)el('circle',{cx:200,cy:62,r:26,fill:'var(--accent)',id:'sun'},s);
+ s.querySelector('title').textContent=N+' of 32 strokes painted'+(N==32?', red sun over the pass':'');
+}
+end.onclick=function(){draw();n.textContent=N+' of 32 notes';
+ msg.textContent=N==32?'Every note — the red sun rises over the pass.':N==0?'No notes this time, and that is fine. The pass waits for you.':'Your hits painted this mountain pass. Hit all 32 to raise the red sun.';
+ show('res');again.focus()};
+again.onclick=function(){show('ring');restart.hidden=false;restart.textContent='Restarting: back to bar 1 with two lead-in bars (Play the song flow).'};
+</script><style id="flow-factory-style">
+/* Flow Factory kickoff style: Celadon Ink. Mockups use only these. */
+:root {
+  --bg: #dde3dc;
+  --surface: #eaeee8;
+  --fg: #1b1d1f;
+  --muted: #4b5450;
+  --accent: #2a3a78;
+  --accent-fg: #f4f6f2;
+  --border: #a9b3ab;
+  --radius: 4px;
+  --font-heading: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html, body { background: var(--bg); color: var(--fg); font-family: var(--font-body); }
+h1, h2, h3, h4 { font-family: var(--font-heading); }
+</style>
+</body></html>
