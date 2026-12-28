@@ -1,0 +1,27 @@
+version: 1
+assets:
+- path: assets/audio/kung.ogg
+  purpose: Janggu low stroke 'kung', played in the lead-in, song bars and resume bar.
+  kind: audio
+  audio_kind: sfx
+  format: ogg
+  duration_s: 0.8
+  loop: false
+  sample_rate: 48000
+  channels: 2
+  peak_dbfs: -3.1
+  lufs: -15.2
+  generator: synthesized
+  master: assets/audio/kung.wav
+  program: assets/audio/src/kung.py
+  seed: 22
+  orchestrator_model: claude-sonnet-5.5
+  prompt: 'Korean janggu low-side drum stroke ''kung'': a round, warm thump whose
+    pitch falls from 142 Hz to 92 Hz over 0.8 s, soft decay, no reverb, no other sounds.'
+  source_model: flowfactory-synthesized-audio
+  generation_version: flowfactory-audio-1
+  approval_state: approved
+  approved_by: Autopilot (AI)
+  candidate_id: c8af4222-8995-415b-b80a-3f9c53578cc9
+  request_id: 2e0f5705-8bec-4fc2-87b6-36a3a0657726
+  request_version: 1
