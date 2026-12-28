@@ -49,6 +49,11 @@ export interface Play {
    * sound.
    */
   pluck(string: StringIndex): boolean;
+  /**
+   * Shows the result for the notes hit, as after a song. It does nothing once disposed, or while a
+   * run is starting or going on.
+   */
+  showResult(hit: ReadonlySet<number>): void;
   /** Stops a run and removes the listeners. */
   dispose(): void;
 }
@@ -303,6 +308,10 @@ export function setUpPlay(
   return {
     pluck(string) {
       return pluckInRun?.(string) ?? false;
+    },
+    showResult(hit) {
+      if (disposed || starting || stopRun) return;
+      showResult(hit);
     },
     dispose() {
       disposed = true;

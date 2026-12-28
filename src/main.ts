@@ -1,8 +1,9 @@
 import { createAudio } from './audio';
 import { loadMountainPass } from './images';
 import { setUpInstrument } from './instrument';
+import { parseLink } from './link';
 import { setUpLoading } from './loading';
-import { drawPainting } from './painting';
+import { drawPainting, firstStrokes } from './painting';
 import { setUpPlay } from './play';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#painting');
@@ -32,7 +33,16 @@ const getAudio = () => audio;
 
 const button = document.querySelector<HTMLButtonElement>('.play');
 const play = button ? setUpPlay(button, getAudio, undefined, paint, paintResult) : undefined;
-if (button) void setUpLoading(button, audio, loadMountainPass);
+const loading = button ? setUpLoading(button, audio, loadMountainPass) : undefined;
+
+// A link to a result shows it once everything has loaded, so that the painting can be drawn and
+// Play again works. After a failed load the start screen stays, and says so.
+const link = parseLink(location.search);
+if (link.screen === 'result') {
+  void loading?.then(() => {
+    if (!button?.disabled) play?.showResult(firstStrokes(link.hits));
+  });
+}
 
 // While the song runs, Play judges the plucks.
 const strings = document.querySelector<HTMLElement>('#strings');
