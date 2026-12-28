@@ -205,6 +205,60 @@ describe('readLatencyMs', () => {
   });
 });
 
+describe('drums', () => {
+  it('starts the recorded drum at its time, 9 dB under the strings', async () => {
+    const { starts, sources } = stubAudioContext();
+    const audio = await loadedAudio();
+    audio.scheduleDrums([{ sound: 'kung', atMs: 1000 }]);
+    expect(sources).toHaveLength(1);
+    expect(starts).toEqual([{ when: 1, gain: 0.7 / 10 ** (9 / 20), file: 'assets/audio/kung.ogg', rate: 1 }]);
+    expect(starts[0]!.gain).toBeCloseTo(0.248, 3);
+  });
+
+  it('plays each sound from its own file', async () => {
+    const { starts } = stubAudioContext();
+    const audio = await loadedAudio();
+    audio.scheduleDrums((['kung', 'deok', 'buk', 'jing'] as const).map((sound) => ({ sound, atMs: 2000 })));
+    expect(starts.map((start) => start.file)).toEqual(SOUND_FILES.slice(6));
+  });
+
+  it('schedules nothing while the context is not running', async () => {
+    const { sources, resume } = stubAudioContext({ state: 'suspended' });
+    const audio = await loadedAudio();
+    audio.scheduleDrums([{ sound: 'kung', atMs: 1000 }]);
+    expect(sources).toEqual([]);
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  it('cancels every drum that has not ended, once', async () => {
+    const { sources, gains } = stubAudioContext();
+    const audio = await loadedAudio();
+    audio.scheduleDrums([
+      { sound: 'kung', atMs: 13_000 },
+      { sound: 'buk', atMs: 14_000 },
+      { sound: 'jing', atMs: 15_000 },
+    ]);
+    sources[0]!.onended!();
+
+    audio.cancelDrums();
+    audio.cancelDrums();
+
+    expect(sources.map((source) => source.stop.mock.calls.length)).toEqual([0, 1, 1]);
+    for (const node of [...sources, ...gains]) expect(node.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('cancels nothing, without an error, when nothing is scheduled or there is no audio', async () => {
+    stubAudioContext();
+    const audio = await loadedAudio();
+    expect(() => audio.cancelDrums()).not.toThrow();
+
+    vi.stubGlobal('AudioContext', undefined);
+    const silent = createAudio();
+    expect(() => silent.scheduleDrums([{ sound: 'kung', atMs: 0 }])).not.toThrow();
+    expect(() => silent.cancelDrums()).not.toThrow();
+  });
+});
+
 describe('createAudio without audio', () => {
   it('is unavailable and plucks silently when the AudioContext throws', () => {
     vi.stubGlobal(
