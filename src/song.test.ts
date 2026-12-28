@@ -1,8 +1,80 @@
+// @vitest-environment node
+// Runs without a DOM, so the song data cannot depend on the browser.
 import { describe, expect, it } from 'vitest';
-import { songDurationSeconds } from './song';
+import { NOTES, STRING_PITCHES, songDurationSeconds, type SmallNote } from './song';
+
+const bigNotes = NOTES.filter((note) => note.size === 'big');
+const smallNotes = NOTES.filter((note): note is SmallNote => note.size === 'small');
 
 describe('song timing', () => {
   it('lasts 16 bars of 9 thirds of 0.3 s: 43.2 s', () => {
     expect(songDurationSeconds()).toBe(43.2);
+  });
+});
+
+describe('string pitches', () => {
+  it('maps strings 1-6 to their names, frequencies and keys', () => {
+    expect(STRING_PITCHES).toEqual({
+      1: { name: 'D4', frequencyHz: 293.66, key: 'S' },
+      2: { name: 'E4', frequencyHz: 329.63, key: 'D' },
+      3: { name: 'G4', frequencyHz: 392, key: 'F' },
+      4: { name: 'A4', frequencyHz: 440, key: 'J' },
+      5: { name: 'B4', frequencyHz: 493.88, key: 'K' },
+      6: { name: 'D5', frequencyHz: 587.33, key: 'L' },
+    });
+  });
+});
+
+describe('song notes', () => {
+  it('has 60 notes: 32 big and 28 small', () => {
+    expect(NOTES).toHaveLength(60);
+    expect(bigNotes).toHaveLength(32);
+    expect(smallNotes).toHaveLength(28);
+  });
+
+  it('keeps consecutive big notes at least 900 ms apart', () => {
+    for (let i = 1; i < bigNotes.length; i++) {
+      expect(bigNotes[i].timeMs - bigNotes[i - 1].timeMs).toBeGreaterThanOrEqual(900);
+    }
+  });
+
+  it('puts every note on a string and on a third within the song', () => {
+    for (const note of NOTES) {
+      expect([1, 2, 3, 4, 5, 6]).toContain(note.string);
+      expect(Number.isInteger(note.timeMs)).toBe(true);
+      expect(note.timeMs % 300).toBe(0);
+      expect(note.timeMs).toBeGreaterThanOrEqual(0);
+      expect(note.timeMs).toBeLessThan(43200);
+    }
+  });
+
+  it('is sorted chronologically', () => {
+    const times = NOTES.map((note) => note.timeMs);
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+  });
+
+  it('links each of the 28 small notes to the big note before it', () => {
+    expect(smallNotes).toHaveLength(28);
+    for (const note of smallNotes) {
+      const previous = NOTES[note.precededBy];
+      expect(previous?.size).toBe('big');
+      expect(previous.timeMs).toBeLessThan(note.timeMs);
+      const between = bigNotes.filter((b) => b.timeMs > previous.timeMs && b.timeMs <= note.timeMs);
+      expect(between).toEqual([]);
+    }
+  });
+
+  it('opens with the Arirang phrase "아리랑 아리랑 아라리요" in pitch and time', () => {
+    const opening = NOTES.filter((note) => note.timeMs < 3 * 2700).map(
+      (note) => `${STRING_PITCHES[note.string].name}@${note.timeMs}`,
+    );
+    expect(opening).toEqual([
+      // 아리랑
+      'D4@0', 'E4@1500', 'D4@1800', 'E4@2400',
+      // 아리랑
+      'G4@2700', 'A4@4200', 'G4@4500', 'A4@5100',
+      // 아라리요
+      'B4@5400', 'A4@6000', 'B4@6300', 'G4@6900', 'E4@7200', 'D4@7800',
+    ]);
   });
 });
