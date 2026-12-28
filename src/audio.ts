@@ -27,6 +27,20 @@ const MUTED_GAIN = 0.15;
 export const START_TIMEOUT_MS = 1000;
 
 /**
+ * The delay to subtract from a press when judging it: the context's output
+ * latency, else its base latency, else 0 (neither is reported everywhere).
+ */
+export function readLatencyMs(context: {
+  readonly outputLatency?: number;
+  readonly baseLatency?: number;
+}): number {
+  for (const seconds of [context.outputLatency, context.baseLatency]) {
+    if (seconds !== undefined && Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  }
+  return 0;
+}
+
+/**
  * Creates the game's sound output. It never throws: without audio the game
  * plays silently. Browsers keep a new context suspended until a user gesture,
  * so each pluck resumes it.

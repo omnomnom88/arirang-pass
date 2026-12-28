@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAudio } from './audio';
+import { createAudio, readLatencyMs } from './audio';
 import { karplusStrong } from './synth';
 
 /** Just enough of an AudioContext to record what a pluck does. */
@@ -51,6 +51,28 @@ function stubAudioContext({ state = 'running' as AudioContextState } = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('readLatencyMs', () => {
+  const unusable = [undefined, 0, -0.01, NaN, Infinity, -Infinity];
+
+  it('prefers the output latency, in milliseconds', () => {
+    expect(readLatencyMs({ outputLatency: 0.05, baseLatency: 0.01 })).toBe(50);
+  });
+
+  it.each(unusable)('falls back to the base latency when the output latency is %s', (value) => {
+    expect(readLatencyMs({ outputLatency: value, baseLatency: 0.01 })).toBe(10);
+  });
+
+  it.each(unusable)('is 0 when both latencies are %s', (value) => {
+    expect(readLatencyMs({ outputLatency: value, baseLatency: value })).toBe(0);
+  });
+
+  it('handles absent properties', () => {
+    expect(readLatencyMs({})).toBe(0);
+    expect(readLatencyMs({ baseLatency: 0.02 })).toBe(20);
+    expect(readLatencyMs({ outputLatency: 0.02 })).toBe(20);
+  });
 });
 
 describe('createAudio without audio', () => {
