@@ -8,6 +8,11 @@ export function strokeSlots(hit: ReadonlySet<number>): boolean[] {
   return BIG_NOTES.map((index) => hit.has(index));
 }
 
+/** The NOTES indices of the hits that paint the first `count` strokes, and no others. */
+export function firstStrokes(count: number): Set<number> {
+  return new Set(BIG_NOTES.slice(0, count));
+}
+
 /** A rectangle of the painting's image, in pixels. */
 export interface Cell {
   x: number;

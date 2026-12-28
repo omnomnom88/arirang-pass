@@ -17,11 +17,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
   document.body.innerHTML = '';
+  window.history.replaceState(null, '', '/');
   for (const name of ['state', 'audio', 'hits', 'strokes']) delete document.body.dataset[name];
 });
 
-/** Starts the page with fake files, sound, canvases and frames, and presses Play. */
-async function startSong() {
+/** Starts the page with fake files, sound, canvases and frames. */
+async function openPage() {
   const images: unknown[] = [];
   vi.stubGlobal(
     'Image',
@@ -87,8 +88,6 @@ async function startSong() {
   const { teardown } = await import('./main');
   onTestFinished(teardown);
   await settle();
-  document.querySelector<HTMLButtonElement>('.play')!.click();
-  await settle();
 
   return {
     images,
@@ -106,6 +105,48 @@ async function startSong() {
     },
   };
 }
+
+/** Opens the page and presses Play. */
+async function startSong() {
+  const page = await openPage();
+  document.querySelector<HTMLButtonElement>('.play')!.click();
+  await settle();
+  return page;
+}
+
+describe('a link to the result', () => {
+  it.each([28, 0])('shows the result for %i hits', async (hits) => {
+    window.history.replaceState(null, '', `/?screen=result&hits=${hits}`);
+    const page = await openPage();
+
+    expect(document.querySelector<HTMLElement>('#result')!.hidden).toBe(false);
+    expect(document.querySelector<HTMLElement>('main')!.hidden).toBe(true);
+    expect(document.querySelector('#result .score')!.textContent).toBe(`${hits} of 32 notes`);
+    // The first parts of the painting, each in its own place.
+    const to = gridCells(600, 400);
+    expect(page.drawImage['result-painting'].mock.calls.map((call) => call.slice(5, 7))).toEqual(
+      to.slice(0, hits).map((cell) => [cell.x, cell.y]),
+    );
+    expect(document.querySelector('#result-painting')!.getAttribute('aria-label')).toBe(
+      hits
+        ? `Ink painting of a mountain pass, ${hits} of 32 parts painted`
+        : 'An empty mountain pass, not yet painted',
+    );
+  });
+
+  it('starts a fresh song with Play again', async () => {
+    window.history.replaceState(null, '', '/?screen=result&hits=28');
+    await openPage();
+
+    document.querySelector<HTMLButtonElement>('.again')!.click();
+    await settle();
+
+    expect(document.querySelector<HTMLElement>('#result')!.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>('main')!.hidden).toBe(false);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(document.body.dataset.hits).toBe('0');
+  });
+});
 
 it('draws the loaded mountain pass on the painting when a big note is hit', async () => {
   const song = await startSong();
