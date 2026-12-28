@@ -51,3 +51,28 @@ assets:
   candidate_id: 9878d510-6f8e-43ed-8d29-09d254524b9c
   request_id: 7edb6257-01c1-4210-9595-33590d7fede5
   request_version: 1
+- path: assets/audio/buk.ogg
+  purpose: Buk barrel drum hit, played with step 1 and step 7 of the pattern.
+  kind: audio
+  audio_kind: sfx
+  format: ogg
+  duration_s: 1.2
+  loop: false
+  sample_rate: 48000
+  channels: 2
+  peak_dbfs: -3.1
+  lufs: -17.1
+  generator: synthesized
+  master: assets/audio/buk.wav
+  program: assets/audio/src/buk.py
+  seed: 1
+  orchestrator_model: claude-sonnet-5.5
+  prompt: 'Korean buk barrel drum single deep hit: pitch falls from 104 Hz to 66 Hz
+    over 1.2 s, rounded body, natural decay, no reverb.'
+  source_model: flowfactory-synthesized-audio
+  generation_version: flowfactory-audio-1
+  approval_state: approved
+  approved_by: Autopilot (AI)
+  candidate_id: 9a83f3bb-d8a0-48f0-a9e6-e25483a7e0c8
+  request_id: bdfeffe1-1f3b-4a8c-9194-d756d600edda
+  request_version: 1
