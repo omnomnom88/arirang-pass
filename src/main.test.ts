@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { decodeFake, stubFetch } from './fake-sounds';
+import { BIG_RADIUS, SMALL_RADIUS, fallingNotes } from './notes';
 import { gridCells } from './painting';
 import { NOTES } from './song';
 
@@ -18,7 +19,7 @@ afterEach(() => {
   vi.resetModules();
   document.body.innerHTML = '';
   window.history.replaceState(null, '', '/');
-  for (const name of ['state', 'audio', 'hits', 'strokes']) delete document.body.dataset[name];
+  for (const name of ['state', 'audio', 'hits', 'strokes', 'frozen']) delete document.body.dataset[name];
 });
 
 /** Starts the page with fake files, sound, canvases and frames. */
@@ -66,7 +67,8 @@ async function openPage() {
     },
   );
   let nextFrame = () => {};
-  vi.stubGlobal('requestAnimationFrame', (callback: () => void) => ((nextFrame = callback), 1));
+  const requestFrame = vi.fn((callback: () => void) => ((nextFrame = callback), 1));
+  vi.stubGlobal('requestAnimationFrame', requestFrame);
   vi.stubGlobal('cancelAnimationFrame', () => {});
 
   const drawImage = { painting: vi.fn(), 'result-painting': vi.fn() };
@@ -78,10 +80,15 @@ async function openPage() {
     painting: canvas(drawImage.painting),
     'result-painting': canvas(drawImage['result-painting']),
   };
+  // The canvas of the falling notes, which has no id.
+  const arc = vi.fn();
+  contexts.notes = new Proxy({ arc } as Record<string | symbol, unknown>, {
+    get: (target, name) => target[name] ?? (() => {}),
+  });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
   ) {
-    return (contexts[this.id] ?? null) as never;
+    return (contexts[this.id || this.className] ?? null) as never;
   });
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
 
@@ -92,6 +99,8 @@ async function openPage() {
   return {
     images,
     drawImage,
+    arc,
+    requestFrame,
     /** Plucks the nth big note (0 to 31) when it is due, the lead-in being 5.4 s. */
     hit(n: number) {
       const note = BIG[n]!;
@@ -145,6 +154,69 @@ describe('a link to the result', () => {
     expect(document.querySelector<HTMLElement>('main')!.hidden).toBe(false);
     expect(document.body.dataset.state).toBe('playing');
     expect(document.body.dataset.hits).toBe('0');
+  });
+});
+
+describe('a link to a frozen moment', () => {
+  /** Lays the page out: six strings 100 wide, their bridges 300 down. jsdom has no layout. */
+  function layOut() {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const string = this.closest('.s');
+      const index = string ? [...string.parentElement!.querySelectorAll('.s')].indexOf(string) : 0;
+      return {
+        left: index * 100,
+        width: string ? 100 : 600,
+        top: this.className === 'bridge' ? 300 : 0,
+        height: 320,
+      } as DOMRect;
+    });
+  }
+
+  /** Where the notes of 12.5 s belong on that layout. */
+  const circles = () =>
+    fallingNotes(12500, new Set(), 0).map(({ note, y }) => {
+      const radius = note.size === 'big' ? BIG_RADIUS : SMALL_RADIUS;
+      const top = BIG_RADIUS + 1;
+      return [(note.string - 1) * 100 + 50, top + y * (300 - top), radius, 0, Math.PI * 2];
+    });
+
+  async function openFrozen() {
+    window.history.replaceState(null, '', '/?at=12.5&freeze=1');
+    layOut();
+    return openPage();
+  }
+
+  it('draws the notes of that second, standing still without a Play button', async () => {
+    const page = await openFrozen();
+
+    expect(circles().length).toBeGreaterThan(0);
+    expect(page.arc.mock.calls).toEqual(circles());
+    expect(document.body.dataset.frozen).toBe('12.5');
+    expect(document.body.dataset.state).toBeUndefined();
+    expect(document.querySelector<HTMLButtonElement>('.play')!.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>('main')!.hidden).toBe(false);
+    expect(page.requestFrame).not.toHaveBeenCalled();
+  });
+
+  it('keeps the strings still: a pluck does nothing', async () => {
+    const page = await openFrozen();
+
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+
+    expect(document.querySelectorAll('.s')).toHaveLength(6);
+    expect(document.querySelector('.s.on')).toBeNull();
+    expect(document.querySelector<HTMLElement>('#strings')!.inert).toBe(true);
+    expect(page.requestFrame).not.toHaveBeenCalled();
+  });
+
+  it('draws the same notes again when the window changes', async () => {
+    const page = await openFrozen();
+    page.arc.mockClear();
+
+    window.dispatchEvent(new Event('resize'));
+
+    expect(page.arc.mock.calls).toEqual(circles());
+    expect(page.requestFrame).not.toHaveBeenCalled();
   });
 });
 
