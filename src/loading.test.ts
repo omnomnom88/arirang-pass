@@ -23,6 +23,12 @@ describe('loading the sounds', () => {
     document.body.innerHTML = '';
   });
 
+  /** Starts the page; its listeners and timers are removed when the test finishes. */
+  async function startPage() {
+    const { teardown } = await import('./main');
+    onTestFinished(teardown);
+  }
+
   const play = () => document.querySelector<HTMLButtonElement>('.play')!;
   const status = () => document.querySelector('.msg')!.textContent;
 
@@ -70,7 +76,7 @@ describe('loading the sounds', () => {
   it('starts on page load, without resume, and enables Play only after all ten files', async () => {
     const { resume, created, createBufferSource } = stubAudioContext();
     const { fetch, release } = heldFetch();
-    await import('./main');
+    await startPage();
 
     expect(created).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledTimes(10);
@@ -111,7 +117,7 @@ describe('loading the sounds', () => {
         });
       }
 
-      await import('./main');
+      await startPage();
       await settle();
 
       expect(FAILED_MESSAGE).toBe('Some sounds failed to load. Reload the page to try again.');
@@ -135,7 +141,7 @@ describe('loading the sounds', () => {
   it('takes a pluck while loading without sounding it then or later', async () => {
     const { createBufferSource } = stubAudioContext();
     const { release } = heldFetch();
-    await import('./main');
+    await startPage();
 
     document.querySelector<HTMLButtonElement>('#strings button')!.click();
     expect(status()).toBe('Loading sounds…');

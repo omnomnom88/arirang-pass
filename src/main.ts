@@ -20,4 +20,12 @@ if (button) void setUpLoading(button, audio);
 
 // While the song runs, Play judges the plucks.
 const strings = document.querySelector<HTMLElement>('#strings');
-if (strings) setUpInstrument(strings, getAudio, (index) => play?.pluck(index) ?? false);
+const removeInstrument = strings
+  ? setUpInstrument(strings, getAudio, (index) => play?.pluck(index) ?? false)
+  : undefined;
+
+/** Removes the page's listeners and pending timers. Tests call it; the page itself never does. */
+export function teardown(): void {
+  removeInstrument?.();
+  play?.dispose();
+}

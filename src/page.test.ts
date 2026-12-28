@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 
@@ -18,6 +18,12 @@ describe('title page', () => {
     vi.resetModules();
   });
 
+  /** Starts the page; its listeners and timers are removed when the test finishes. */
+  async function startPage() {
+    const { teardown } = await import('./main');
+    onTestFinished(teardown);
+  }
+
   const title = () => document.querySelector('h1')?.textContent;
 
   const playButtons = () =>
@@ -30,7 +36,7 @@ describe('title page', () => {
   });
 
   it('shows six labelled strings with bridges, in order, once loaded', async () => {
-    await import('./main');
+    await startPage();
     const strings = [...document.querySelectorAll('#strings button')];
     expect(strings.map((s) => s.querySelector('.key')?.textContent)).toEqual(['S', 'D', 'F', 'J', 'K', 'L']);
     expect(strings.every((s) => s.querySelectorAll('.bridge').length === 1)).toBe(true);
@@ -39,7 +45,7 @@ describe('title page', () => {
   });
 
   it('has no pause control on the start screen, and Escape does nothing there', async () => {
-    await import('./main');
+    await startPage();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.querySelector('.pause')).toBeNull();
     expect(document.body.dataset.state).toBeUndefined();
@@ -51,7 +57,7 @@ describe('title page', () => {
 
   it('keeps the title and logs no error when Play is clicked', async () => {
     const error = vi.spyOn(console, 'error');
-    await import('./main');
+    await startPage();
     playButtons()[0]!.click();
     expect(error).not.toHaveBeenCalled();
     expect(title()).toBe('아리랑 · Arirang');
