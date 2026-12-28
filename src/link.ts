@@ -7,9 +7,10 @@ import { songDurationSeconds } from './song';
  * which a frozen game stands still.
  */
 export type Link =
-  | { screen: 'result'; hits: number; at?: undefined; freeze?: undefined }
-  | { screen?: undefined; hits?: undefined; at: number; freeze: true }
-  | { screen?: undefined; hits?: undefined; at?: undefined; freeze?: undefined };
+  | { screen: 'result'; hits: number; at?: undefined; freeze?: undefined; auto?: undefined }
+  | { screen?: undefined; hits?: undefined; at: number; freeze: true; auto?: undefined }
+  | { screen?: undefined; hits?: undefined; at?: undefined; freeze?: undefined; auto: true }
+  | { screen?: undefined; hits?: undefined; at?: undefined; freeze?: undefined; auto?: undefined };
 
 /** The number of parts of the painting. */
 const PARTS = strokeSlots(new Set()).length;
@@ -20,6 +21,7 @@ const within = (value: string | null, max: number) => Math.min(Math.max(Number(v
 /**
  * Reads a page's query string. `screen=result` shows the result for `hits` parts of the painting.
  * `at` with `freeze=1` stands the game still at that second of the song; either alone does nothing.
+ * `auto=1` lets the song play itself. Of several, the first in this list wins.
  */
 export function parseLink(search: string): Link {
   const params = new URLSearchParams(search);
@@ -29,5 +31,6 @@ export function parseLink(search: string): Link {
   if (params.has('at') && params.get('freeze') === '1') {
     return { at: within(params.get('at'), songDurationSeconds()), freeze: true };
   }
+  if (params.get('auto') === '1') return { auto: true };
   return {};
 }

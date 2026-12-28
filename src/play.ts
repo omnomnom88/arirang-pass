@@ -14,9 +14,10 @@ import {
   tick,
   type Game,
 } from './game';
+import { GOOD_MS } from './judge';
 import { fallingNotes } from './notes';
 import { strokeSlots } from './painting';
-import { NOTES, STRING_PITCHES, noteLengthThirds, type StringNumber } from './song';
+import { NOTES, STRING_PITCHES, noteLengthThirds, type Note, type StringNumber } from './song';
 import { createStage } from './stage';
 
 /** The browser's clock and frames, replaceable in tests. */
@@ -49,6 +50,11 @@ export interface Play {
    * sound.
    */
   pluck(string: StringIndex): boolean;
+  /**
+   * Runs the song as a click on the button does, and plucks every big note on the strings when it
+   * is due, so that all of them are hit. Without a click the browser may keep sound off.
+   */
+  playItself(): void;
   /**
    * Shows the result for the notes hit, as after a song. It does nothing once disposed, or while a
    * run is starting or going on.
@@ -105,7 +111,7 @@ export function setUpPlay(
   }
 
   /** Shows the playing state in place of the Play button and its sound note. */
-  function showPlaying(game: Game): void {
+  function showPlaying(game: Game, itself: boolean): void {
     document.body.dataset.state = game.state;
     document.body.dataset.audio = String(game.audio);
     showScore(new Set());
@@ -113,13 +119,12 @@ export function setUpPlay(
     if (main) main.hidden = false;
     if (subtitle) subtitle.hidden = false;
     button.hidden = true;
-    say(subtitle, 'Pluck each big note at its bridge.');
-    say(
-      message,
-      game.audio
-        ? 'Sound is on. Play the strings.'
-        : 'Sound could not start. You can still pluck the strings and watch them swing.',
-    );
+    say(subtitle, itself ? 'The song plays itself.' : 'Pluck each big note at its bridge.');
+    const sound = itself ? 'Sound is on.' : 'Sound is on. Play the strings.';
+    const silent = itself
+      ? 'Playing without sound. Watch the strings and the painting.'
+      : 'Sound could not start. You can still pluck the strings and watch them swing.';
+    say(message, game.audio ? sound : silent);
   }
 
   /** Shows the painting and the score in place of the game. */
@@ -138,7 +143,7 @@ export function setUpPlay(
     againButton?.focus();
   }
 
-  function startRun(audio: Audio, started: Game): void {
+  function startRun(audio: Audio, started: Game, itself: boolean): void {
     let game = started;
     const run = createRun();
     const startClock = () => createRunClock(game.audio, () => audio.clockMs(), () => frames.now());
@@ -157,6 +162,27 @@ export function setUpPlay(
     let frame = 0;
     /** When the resume bar ends on the audio clock; undefined if its drums were not scheduled. */
     let barEndMs: number | undefined;
+    /** The note a run that plays itself is plucking; undefined for a player's pluck. */
+    let own: Note | undefined;
+
+    /**
+     * Whether to sound a note the run plucks itself. Not while the clock is stopped, which would
+     * hold the sound, nor long after it was due, so that a late frame lets no pile of notes out.
+     */
+    const inTime = (note: Note) => audio.clockMs() !== null && songMs() - note.timeMs <= GOOD_MS;
+
+    /** Plucks the strings of the big notes that are due and not yet hit. */
+    function pluckDue(): void {
+      const now = songMs();
+      const strings = box?.querySelectorAll<HTMLElement>('.s');
+      NOTES.forEach((note, index) => {
+        if (note.size !== 'big' || note.timeMs > now || run.hit.has(index)) return;
+        own = note;
+        // The string's own button, so that it swings and is judged as a player's pluck is.
+        strings?.[note.string - 1]?.click();
+        own = undefined;
+      });
+    }
 
     /** Schedules hits whose times count from `originMs` on the audio clock. */
     function scheduleDrums(hits: DrumHit[], originMs: number): void {
@@ -235,6 +261,8 @@ export function setUpPlay(
       }
       if (game.state === 'playing') {
         const elapsed = elapsedMs();
+        // Before the end is looked at: a late frame must not leave a note out.
+        if (itself) pluckDue();
         if (elapsed >= RUN_MS) {
           stopRun?.();
           showResult(run.hit);
@@ -242,7 +270,7 @@ export function setUpPlay(
         }
         for (const note of run.dueOrnaments(elapsed - LEAD_IN_MS, latencyMs())) {
           // A stopped context would hold the sound and let it all out when it resumes.
-          if (audio.clockMs() !== null) {
+          if (itself ? inTime(note) : audio.clockMs() !== null) {
             audio.pluck((note.string - 1) as StringIndex, noteSound(NOTES.indexOf(note)));
           }
         }
@@ -256,15 +284,17 @@ export function setUpPlay(
       if (game.state !== 'playing') return false;
       const string = (index + 1) as StringNumber;
       const now = songMs();
+      // The run's own pluck counts as made on its note, however late the frame that makes it.
+      const pressMs = own ? own.timeMs + latencyMs() : now;
       // The run is over even if no frame has noticed yet.
-      const hit = now + LEAD_IN_MS < RUN_MS ? run.pluck(string, now, latencyMs()) : null;
+      const hit = pressMs + LEAD_IN_MS < RUN_MS ? run.pluck(string, pressMs, latencyMs()) : null;
       if (!hit) {
         audio.pluck(index, { muted: true });
         say(message, 'Muted pluck: no penalty.');
         return true;
       }
       // A hit adds its note to the end of the set.
-      audio.pluck(index, noteSound([...run.hit].at(-1)!));
+      if (!own || inTime(own)) audio.pluck(index, noteSound([...run.hit].at(-1)!));
       showScore(run.hit);
       const grade = hit.judgement === 'great' ? 'Great' : 'Good';
       say(message, `${grade} · ${STRING_PITCHES[string].name}`);
@@ -286,7 +316,7 @@ export function setUpPlay(
     update();
   }
 
-  async function onClick(): Promise<void> {
+  async function begin(itself: boolean): Promise<void> {
     // Further clicks, while sound is still starting or the song runs, do nothing.
     if (starting || stopRun) return;
     starting = true;
@@ -294,9 +324,10 @@ export function setUpPlay(
     const game = startPlaying(START, await audio.start());
     starting = false;
     if (disposed) return;
-    showPlaying(game);
-    startRun(audio, game);
+    showPlaying(game, itself);
+    startRun(audio, game, itself);
   }
+  const onClick = () => begin(false);
   button.addEventListener('click', onClick);
   againButton?.addEventListener('click', onClick);
   // It has the focus when the result appears: a key still held must not restart the song.
@@ -308,6 +339,9 @@ export function setUpPlay(
   return {
     pluck(string) {
       return pluckInRun?.(string) ?? false;
+    },
+    playItself() {
+      void begin(true);
     },
     showResult(hit) {
       if (disposed || starting || stopRun) return;

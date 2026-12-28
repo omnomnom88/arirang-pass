@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 /** Starts the page with fake files, sound, canvases and frames. */
-async function openPage() {
+async function openPage({ imageFails = false, soundBlocked = false } = {}) {
   const images: unknown[] = [];
   vi.stubGlobal(
     'Image',
@@ -31,28 +31,33 @@ async function openPage() {
       width = 1536;
       height = 1024;
       onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
       constructor() {
         images.push(this);
       }
       set src(_: string) {
-        queueMicrotask(() => this.onload!());
+        queueMicrotask(() => (imageFails ? this.onerror! : this.onload!)());
       }
     },
   );
   stubFetch();
+  const starts = vi.fn();
   const node = () => ({
     gain: { value: 1, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
     frequency: { value: 0 },
     playbackRate: { value: 1 },
     connect: () => {},
     disconnect: () => {},
-    start: () => {},
+    start: starts,
     stop: () => {},
   });
   const context = {
     state: 'suspended',
     currentTime: 0,
-    resume: async () => void (context.state = 'running'),
+    resume: async () => {
+      if (soundBlocked) throw new Error('not allowed without a press');
+      context.state = 'running';
+    },
     decodeAudioData: decodeFake,
     createBufferSource: node,
     createGain: node,
@@ -101,6 +106,13 @@ async function openPage() {
     drawImage,
     arc,
     requestFrame,
+    /** Every sound started. */
+    starts,
+    /** Draws a frame with the audio clock at `ms`. */
+    frameAt(ms: number) {
+      context.currentTime = ms / 1000;
+      nextFrame();
+    },
     /** Plucks the nth big note (0 to 31) when it is due, the lead-in being 5.4 s. */
     hit(n: number) {
       const note = BIG[n]!;
@@ -216,6 +228,105 @@ describe('a link to a frozen moment', () => {
     window.dispatchEvent(new Event('resize'));
 
     expect(page.arc.mock.calls).toEqual(circles());
+    expect(page.requestFrame).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link to a song that plays itself', () => {
+  const result = () => document.querySelector<HTMLElement>('#result')!;
+  const score = () => document.querySelector('#result .score')!.textContent;
+
+  async function openAuto(options?: Parameters<typeof openPage>[0]) {
+    window.history.replaceState(null, '', '/?auto=1');
+    return openPage(options);
+  }
+
+  it('plucks every big note when it is due and ends on 32 of 32 notes', async () => {
+    const page = await openAuto();
+    expect(document.body.dataset.state).toBe('playing');
+    expect(document.querySelector('.sub')!.textContent).toBe('The song plays itself.');
+
+    let swung = false;
+    // A frame each 100 ms, 1 ms after it so that rounding cannot make a note early.
+    for (let ms = 0; ms < 48600; ms += 100) {
+      page.frameAt(ms + 1);
+      const due = BIG.filter((note) => 5400 + note.timeMs <= ms).length;
+      expect(document.body.dataset.hits, `at ${ms} ms`).toBe(String(due));
+      if (!swung && due === 1) {
+        const string = document.querySelectorAll('.s')[BIG[0]!.string - 1]!;
+        expect(string.classList).toContain('swing');
+        swung = true;
+      }
+    }
+    expect(swung).toBe(true);
+    expect(document.body.dataset.hits).toBe('32');
+    expect(result().hidden).toBe(true);
+    // All 60 notes sounded, besides the drums.
+    expect(page.starts.mock.calls.length).toBeGreaterThanOrEqual(NOTES.length);
+
+    page.frameAt(49000);
+
+    expect(result().hidden).toBe(false);
+    expect(score()).toBe('32 of 32 notes');
+    expect(page.drawImage['result-painting']).toHaveBeenCalledTimes(32);
+    expect(document.querySelector('#result-painting')!.getAttribute('aria-label')).toBe(
+      'Ink painting of a mountain pass, 32 of 32 parts painted',
+    );
+  });
+
+  it('leaves no note out, and lets no pile of sounds out, after a late frame', async () => {
+    const page = await openAuto();
+    page.starts.mockClear(); // the drums, scheduled at the start
+
+    page.end();
+
+    expect(score()).toBe('32 of 32 notes');
+    expect(page.drawImage['result-painting']).toHaveBeenCalledTimes(32);
+    expect(page.starts).not.toHaveBeenCalled();
+  });
+
+  it('plays itself silently when the browser keeps sound off', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const page = await openAuto({ soundBlocked: true });
+    expect(document.querySelector('.msg')!.textContent).toBe(
+      'Playing without sound. Watch the strings and the painting.',
+    );
+
+    now = 49000;
+    page.frameAt(0);
+
+    expect(score()).toBe('32 of 32 notes');
+    expect(page.starts).not.toHaveBeenCalled();
+  });
+
+  it('leaves Play again to the player', async () => {
+    const page = await openAuto();
+    page.end();
+
+    document.querySelector<HTMLButtonElement>('.again')!.click();
+    await settle();
+    page.frameAt(49000 + 10000);
+
+    expect(document.querySelector('.sub')!.textContent).toBe('Pluck each big note at its bridge.');
+    expect(document.body.dataset.hits).toBe('0');
+  });
+
+  it('does not start when the image fails to load', async () => {
+    const page = await openAuto({ imageFails: true });
+
+    expect(document.querySelector<HTMLButtonElement>('.play')!.disabled).toBe(true);
+    expect(score()).toBe('');
+    expect(result().hidden).toBe(true);
+    expect(document.body.dataset.state).toBeUndefined();
+    expect(page.requestFrame).not.toHaveBeenCalled();
+  });
+
+  it('shows the result instead when the link also asks for it', async () => {
+    window.history.replaceState(null, '', '/?auto=1&screen=result&hits=28');
+    const page = await openPage();
+
+    expect(score()).toBe('28 of 32 notes');
     expect(page.requestFrame).not.toHaveBeenCalled();
   });
 });

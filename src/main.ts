@@ -70,6 +70,7 @@ const whenLoaded = (show: () => void) =>
   });
 if (link.screen === 'result') whenLoaded(() => play?.showResult(firstStrokes(link.hits)));
 if (link.freeze) whenLoaded(() => freeze(link.at));
+if (link.auto) whenLoaded(() => play?.playItself());
 
 let removeInstrument: (() => void) | undefined;
 if (strings && link.freeze) {

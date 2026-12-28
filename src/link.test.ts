@@ -10,6 +10,22 @@ describe('parseLink', () => {
     expect(parseLink(search)).toEqual({});
   });
 
+  it('reads a link to a song that plays itself', () => {
+    expect(parseLink('?auto=1')).toStrictEqual({ auto: true });
+  });
+
+  it.each(['?auto=0', '?auto=', '?auto=true'])('does not play itself with "%s"', (search) => {
+    expect(parseLink(search)).toStrictEqual({});
+  });
+
+  it('lets screen=result win over auto=1', () => {
+    expect(parseLink('?auto=1&screen=result&hits=28')).toStrictEqual({ screen: 'result', hits: 28 });
+  });
+
+  it('lets a frozen moment win over auto=1', () => {
+    expect(parseLink('?auto=1&at=12.5&freeze=1')).toStrictEqual({ at: 12.5, freeze: true });
+  });
+
   it('reads a link to a frozen moment', () => {
     expect(parseLink('?at=12.5&freeze=1')).toStrictEqual({ at: 12.5, freeze: true });
   });
