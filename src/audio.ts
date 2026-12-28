@@ -14,6 +14,8 @@ export interface Audio {
   readonly available: boolean;
   /** Resumes a suspended context. Call it from a user gesture. */
   unlock(): void;
+  /** Resumes the context for Play. Resolves to false, never rejects, when sound cannot start. */
+  start(): Promise<boolean>;
   /** Sounds a string now, on the audio clock. */
   pluck(string: StringIndex, options?: PluckOptions): void;
 }
@@ -21,6 +23,8 @@ export interface Audio {
 const PLUCK_SECONDS = 1.5;
 const GAIN = 0.7;
 const MUTED_GAIN = 0.15;
+/** A browser may leave resume() pending; the game does not wait for it longer than this. */
+export const START_TIMEOUT_MS = 1000;
 
 /**
  * Creates the game's sound output. It never throws: without audio the game
@@ -32,7 +36,7 @@ export function createAudio(): Audio {
   try {
     context = new AudioContext();
   } catch {
-    return { available: false, unlock: () => {}, pluck: () => {} };
+    return { available: false, unlock: () => {}, start: () => Promise.resolve(false), pluck: () => {} };
   }
 
   // Each string is synthesized once, on its first pluck.
@@ -57,9 +61,24 @@ export function createAudio(): Audio {
     }
   }
 
+  async function start(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const gaveUp = new Promise<boolean>((done) => {
+      timer = setTimeout(done, START_TIMEOUT_MS, false);
+    });
+    try {
+      return await Promise.race([context.resume().then(() => true), gaveUp]);
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   return {
     available: true,
     unlock,
+    start,
     pluck(string, { muted = false } = {}) {
       unlock();
       const source = context.createBufferSource();
