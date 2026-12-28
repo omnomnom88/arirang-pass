@@ -14,7 +14,7 @@ import {
 } from './game';
 import { fallingNotes } from './notes';
 import { strokeSlots } from './painting';
-import { STRING_PITCHES, type StringNumber } from './song';
+import { NOTES, STRING_PITCHES, noteLengthThirds, type StringNumber } from './song';
 import { createStage } from './stage';
 
 /** The browser's clock and frames, replaceable in tests. */
@@ -24,6 +24,12 @@ export interface Frames {
   request(callback: () => void): number;
   cancel(id: number): void;
 }
+
+/** Notes at least this long, in thirds, are played with vibrato. */
+const VIBRATO_THIRDS = 5;
+
+/** How NOTES[index] sounds when the song plays it. */
+const noteSound = (index: number) => ({ vibrato: noteLengthThirds(index) >= VIBRATO_THIRDS });
 
 const browserFrames: Frames = {
   now: () => performance.now(),
@@ -172,7 +178,9 @@ export function setUpPlay(
         }
         for (const note of run.dueOrnaments(elapsed - LEAD_IN_MS, latencyMs())) {
           // A stopped context would hold the sound and let it all out when it resumes.
-          if (audio.clockMs() !== null) audio.pluck((note.string - 1) as StringIndex);
+          if (audio.clockMs() !== null) {
+            audio.pluck((note.string - 1) as StringIndex, noteSound(NOTES.indexOf(note)));
+          }
         }
       }
       // Drawn while paused too, so the held notes follow a change of the window.
@@ -191,7 +199,8 @@ export function setUpPlay(
         say(message, 'Muted pluck: no penalty.');
         return true;
       }
-      audio.pluck(index);
+      // A hit adds its note to the end of the set.
+      audio.pluck(index, noteSound([...run.hit].at(-1)!));
       showScore(run.hit);
       const grade = hit.judgement === 'great' ? 'Great' : 'Good';
       say(message, `${grade} · ${STRING_PITCHES[string].name}`);
