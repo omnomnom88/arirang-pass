@@ -11,14 +11,20 @@
   <body>
     <header>
       <h1><span lang="ko">아리랑</span> · Arirang</h1>
-      <p class="sub">A calm gayageum song through an ink mountain pass.</p>
+      <p class="sub">Pluck any string to try it. Then press Play.</p>
     </header>
     <main>
       <section class="paint" aria-label="Painting area">
         <canvas id="painting" width="600" height="280" role="img" aria-label="An empty mountain pass, not yet painted"></canvas>
-        <p>Your mountain pass will be painted here.</p>
+        <p>Your mountain pass will appear here, one stroke per big note. You cannot fail.</p>
       </section>
-      <button type="button" class="play">Play</button>
+      <section class="stage" aria-label="Instrument">
+        <div id="strings" class="strings" role="group" aria-label="Six strings"></div>
+        <div class="bar">
+          <p class="msg">Sound will turn on when you press Play</p>
+          <button type="button" class="play">Play</button>
+        </div>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
