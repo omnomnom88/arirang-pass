@@ -41,7 +41,7 @@ A maintainer needs a test that reads the six recorded string masters so that the
 
 - The test measures the first 16384 samples after the attack with the existing autocorrelation approach, moved into a shared test helper.
 - The .ogg files are not decoded in tests; the .wav masters stand for them.
-- Mono 16-bit PCM is assumed; stereo is rejected with an error.
+- 16-bit PCM is assumed, mono or stereo; stereo is not rejected but mixed down to mono (the mean of both channels), because the masters are stereo.
 - Out of scope: assets/
 - Out of scope: changing src/synth.ts
 
