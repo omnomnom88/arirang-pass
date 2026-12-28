@@ -80,6 +80,55 @@ it('replaces Play and its note with a playing state, keeping the strings in plac
   expect(errors).toEqual([]);
 }, 60_000);
 
+it.each([
+  [1280, 720],
+  [390, 844],
+])('draws the falling notes on the strings and the pluck line at %i×%i', async (width, height) => {
+  const page = await openPage(width, height);
+  // No sound and a clock the test controls.
+  await page.clock.install({ time: 0 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'AudioContext', { value: undefined });
+  });
+  await page.reload();
+  await page.clock.pauseAt(1000);
+  const before = await boxOf(page, '.strings');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.locator('canvas.notes').waitFor();
+  await page.clock.runFor(5400);
+
+  // String 1: the first big note is now on its bridge.
+  const string = await boxOf(page, '.strings .s >> nth=0');
+  const bridge = await boxOf(page, '.strings .bridge >> nth=0');
+  const canvas = await boxOf(page, 'canvas.notes');
+  const strings = await boxOf(page, '.strings');
+  const paint = await boxOf(page, '.paint');
+  const ink = await page.evaluate(
+    ([x, y]) => {
+      const notes = document.querySelector<HTMLCanvasElement>('canvas.notes')!;
+      const scale = notes.width / notes.clientWidth;
+      return [...notes.getContext('2d')!.getImageData(x! * scale, y! * scale, 1, 1).data];
+    },
+    [string.x + string.width / 2 - canvas.x, bridge.y - canvas.y],
+  );
+  // Within a frame of the line, well inside the big note.
+  expect(ink).toEqual([27, 29, 31, 255]);
+  // The app as built hands the pluck to the running song, which scores it.
+  await page.keyboard.press('s');
+  expect(await page.evaluate(() => document.body.dataset.hits)).toBe('1');
+
+  // The canvas stays within the strings' panel, clear of the painting and Play's bar.
+  expect(canvas.x).toBeGreaterThanOrEqual(strings.x);
+  expect(canvas.y).toBeGreaterThanOrEqual(strings.y);
+  expect(canvas.y + canvas.height).toBeLessThanOrEqual(strings.y + strings.height);
+  const apart = width >= 800 ? paint.x + paint.width <= canvas.x : paint.y + paint.height <= canvas.y;
+  expect(apart).toBe(true);
+  // A note on the line ends above the keys.
+  const key = await boxOf(page, '.strings .key >> nth=0');
+  expect(bridge.y + 15).toBeLessThanOrEqual(key.y);
+  if (width >= 800) expect(strings).toEqual(before);
+}, 60_000);
+
 it('lights the key of a plucked string, and swings its line only without reduced motion', async () => {
   const page = await openPage(1280, 720);
   // Plucks and reads in the same task, long before the 450 ms end.

@@ -1,4 +1,11 @@
 /** The game's state and how it changes. No browser code here. */
+import { GOOD_MS, judge, nearestNote, type Judgement } from './judge';
+import { NOTES, songDurationSeconds, type SmallNote, type StringNumber } from './song';
+
+/** The time between the start of a run and the start of the song. */
+export const LEAD_IN_MS = 5400;
+/** A whole run: the lead-in and the song. */
+export const RUN_MS = LEAD_IN_MS + songDurationSeconds() * 1000;
 
 export interface Game {
   readonly state: 'start' | 'playing';
@@ -11,4 +18,78 @@ export const START: Game = { state: 'start', audio: false };
 /** Play was pressed, and sound did or did not start. A game already playing stays as it is. */
 export function startPlaying(game: Game, audio: boolean): Game {
   return game.state === 'playing' ? game : { state: 'playing', audio };
+}
+
+/**
+ * The milliseconds since this call, never going back. With `useAudio` it follows the audio clock
+ * for as long as `audioMs` reports one (null: not running), otherwise the monotonic clock.
+ */
+export function createRunClock(
+  useAudio: boolean,
+  audioMs: () => number | null,
+  monotonicMs: () => number,
+): () => number {
+  let onAudio: boolean | undefined;
+  let elapsed = 0;
+  let base = 0;
+  let anchor = 0;
+
+  function read(): number {
+    const audio = useAudio ? audioMs() : null;
+    const now = audio ?? monotonicMs();
+    if (onAudio !== (audio !== null)) {
+      // The two clocks have different origins: carry on from the time reached.
+      onAudio = audio !== null;
+      base = elapsed;
+      anchor = now;
+    }
+    elapsed = base + (now - anchor);
+    return elapsed;
+  }
+
+  read();
+  return read;
+}
+
+export interface Hit {
+  readonly judgement: Exclude<Judgement, 'miss'>;
+}
+
+/** The score of one run through the song. Times are milliseconds from the start of the song. */
+export function createRun() {
+  /** Indices in NOTES of the big notes hit. */
+  const hit = new Set<number>();
+  let ornaments = NOTES.filter((note): note is SmallNote => note.size === 'small');
+
+  return {
+    hit: hit as ReadonlySet<number>,
+
+    /** A string was plucked: scores the big note it hits, or returns null if it hits none. */
+    pluck(string: StringNumber, pressMs: number, latencyMs: number): Hit | null {
+      const candidates = NOTES.filter(
+        (note, index) => note.size === 'big' && note.string === string && !hit.has(index),
+      );
+      const note = nearestNote(candidates, pressMs, latencyMs);
+      if (!note) return null;
+      hit.add(NOTES.indexOf(note));
+      return { judgement: judge(pressMs, note.timeMs, latencyMs) as Hit['judgement'] };
+    },
+
+    /**
+     * The small notes to sound now, each returned only once. One whose big note can still be hit
+     * (latency lets a press arrive late) waits; one whose big note was missed is dropped.
+     */
+    dueOrnaments(nowMs: number, latencyMs: number): SmallNote[] {
+      const due: SmallNote[] = [];
+      ornaments = ornaments.filter((note) => {
+        if (nowMs < note.timeMs) return true;
+        if (hit.has(note.precededBy)) {
+          due.push(note);
+          return false;
+        }
+        return nowMs - latencyMs <= NOTES[note.precededBy]!.timeMs + GOOD_MS;
+      });
+      return due;
+    },
+  };
 }
