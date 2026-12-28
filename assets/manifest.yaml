@@ -261,3 +261,22 @@ assets:
   candidate_id: b697de2b-e143-402f-8152-c03924c9ac13
   request_id: 5b3e5106-28ba-4470-81f4-79a3f0dbe9ba
   request_version: 1
+- path: assets/images/mountain-pass.png
+  purpose: Painting source, split into 32 grid pieces and revealed by hits; laid on
+    paper so white disappears
+  width: 1536
+  height: 1024
+  format: png
+  transparency: false
+  prompt: 'Korean ink painting of a mountain pass: far mountains at top, winding path
+    through the pass, a traveler at the bottom. Ink on plain white background, no
+    sun, no text. Fills the whole frame so an 8x4 grid cut gives meaningful pieces.'
+  source_model: copilot-native-image-generation
+  generation_version: microsoft-copilot-sdk-2.0.4
+  approval_state: approved
+  approved_by: Autopilot (AI)
+  candidate_id: e98526b4-52d6-40cf-ab18-9021f4ab8aef
+  request_id: 3d5b986d-90c3-4416-92f3-900ccbe0c4f4
+  request_version: 1
+  art_direction_version: 2
+  art_direction_file: assets/art-direction.md
