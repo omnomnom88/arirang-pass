@@ -269,6 +269,21 @@ main {
   cursor: pointer;
 }
 
+/* Not yet, or not at all: an empty frame in place of the indigo. The shadow keeps the size. */
+.play:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 2px var(--border);
+  cursor: default;
+}
+
+/* Sounds failed to load: the line is marked in ink. */
+.msg.err {
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+  color: var(--fg);
+}
+
 .play:focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: 3px;

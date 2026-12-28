@@ -1,28 +1,30 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAudio, readLatencyMs } from './audio';
-import { karplusStrong } from './synth';
+import { SOUND_FILES, decodeFake, fileOf, soundResponse, stubFetch } from './fake-sounds';
+import { STRING_FILE_FREQUENCIES_HZ } from './sounds';
+import { STRING_FREQUENCIES_HZ, karplusStrong } from './synth';
 
-/** Just enough of an AudioContext to record what a pluck does. */
-function stubAudioContext({ state = 'running' as AudioContextState, playbackRate = 1 } = {}) {
-  const starts: { when: number; gain: number; samples: Float32Array }[] = [];
+// The real synth, watched: playback must not ask it for anything.
+vi.mock('./synth', { spy: true });
+
+/** Just enough of an AudioContext to record what loading and a pluck do. */
+function stubAudioContext({ state = 'running' as AudioContextState } = {}) {
+  const starts: { when: number; gain: number; file: string; rate: number }[] = [];
   const gains: StubGain[] = [];
   const sources: StubSource[] = [];
   const oscillators: StubOscillator[] = [];
   const resume = vi.fn(() => Promise.resolve());
-  const createBuffer = vi.fn((_channels: number, length: number) => {
-    const data = new Float32Array(length);
-    return { getChannelData: () => data };
-  });
+  const decode = vi.fn(decodeFake);
+  const fetch = stubFetch();
   const destination = {};
 
   class StubContext {
     currentTime = 12.5;
-    sampleRate = 44100;
     state = state;
     destination = destination;
     resume = resume;
-    createBuffer = createBuffer;
+    decodeAudioData = decode;
     createGain() {
       const gain = new StubGain();
       gains.push(gain);
@@ -53,15 +55,15 @@ function stubAudioContext({ state = 'running' as AudioContextState, playbackRate
   }
 
   class StubSource extends StubNode {
-    buffer: null | { getChannelData(): Float32Array } = null;
-    playbackRate = { value: playbackRate };
+    buffer: null | { file: string } = null;
+    playbackRate = { value: 1 };
     onended: null | (() => void) = null;
     stop = vi.fn();
     start(when: number) {
       // Only a source wired through its gain to the output can be heard.
       const gain = this.output as StubGain;
       expect(gain.output).toBe(destination);
-      starts.push({ when, gain: gain.gain.value, samples: this.buffer!.getChannelData() });
+      starts.push({ when, gain: gain.gain.value, file: this.buffer!.file, rate: this.playbackRate.value });
     }
   }
 
@@ -72,11 +74,113 @@ function stubAudioContext({ state = 'running' as AudioContextState, playbackRate
   }
 
   vi.stubGlobal('AudioContext', StubContext);
-  return { starts, resume, createBuffer, gains, sources, oscillators };
+  return { starts, resume, decode, fetch, gains, sources, oscillators };
+}
+
+/** The sound output with every file loaded. */
+async function loadedAudio(options?: Parameters<typeof createAudio>[0]) {
+  const audio = createAudio(options);
+  expect(await audio.loadAssets()).toBe(true);
+  return audio;
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('loadAssets', () => {
+  it('fetches and decodes each of the ten .ogg files once, and no .wav, without resuming', async () => {
+    const { fetch, decode, resume } = stubAudioContext({ state: 'suspended' });
+    const audio = createAudio();
+
+    expect(await audio.loadAssets()).toBe(true);
+    expect(await audio.loadAssets()).toBe(true);
+
+    expect(fetch.mock.calls.map(([url]) => fileOf(url)).sort()).toEqual([...SOUND_FILES].sort());
+    expect(decode.mock.calls.map(([data]) => data).sort()).toEqual([...SOUND_FILES].sort());
+    expect(resume).not.toHaveBeenCalled();
+  });
+
+  it('is false without an AudioContext', async () => {
+    vi.stubGlobal('AudioContext', undefined);
+    expect(await createAudio().loadAssets()).toBe(false);
+  });
+
+  const failures = {
+    'an HTTP 404': (fetch: ReturnType<typeof stubFetch>) =>
+      fetch.mockImplementation(async (url) => soundResponse(url, fileOf(url) === SOUND_FILES[2] ? 404 : 200)),
+    'a rejected fetch': (fetch: ReturnType<typeof stubFetch>) =>
+      fetch.mockImplementation(async (url) => {
+        if (fileOf(url) === SOUND_FILES[2]) throw new TypeError('network');
+        return soundResponse(url);
+      }),
+    'a rejected decode': (_: unknown, decode: ReturnType<typeof stubAudioContext>['decode']) =>
+      decode.mockImplementation(async (data) => {
+        if (data === SOUND_FILES[2]) throw new Error('not audio');
+        return decodeFake(data);
+      }),
+  };
+
+  it.each(Object.keys(failures) as (keyof typeof failures)[])(
+    'is false after %s, having tried all ten files once, and that string stays silent',
+    async (failure) => {
+      const { fetch, decode, starts } = stubAudioContext();
+      failures[failure](fetch, decode);
+      const audio = createAudio();
+
+      expect(await audio.loadAssets()).toBe(false);
+      expect(await audio.loadAssets()).toBe(false);
+      expect(fetch.mock.calls.map(([url]) => fileOf(url)).sort()).toEqual([...SOUND_FILES].sort());
+
+      expect(() => audio.pluck(2, { vibrato: true })).not.toThrow();
+      expect(starts).toEqual([]);
+      expect(karplusStrong).not.toHaveBeenCalled();
+      // The others did load.
+      audio.pluck(3);
+      expect(starts.map((start) => start.file)).toEqual([SOUND_FILES[3]]);
+    },
+  );
+});
+
+describe('pluck before a string has loaded', () => {
+  it('is silent, synthesizes nothing and is not played once loading completes', async () => {
+    const { starts, sources, fetch, resume } = stubAudioContext({ state: 'suspended' });
+    let arrive = () => {};
+    const gate = new Promise<void>((done) => (arrive = done));
+    fetch.mockImplementation(async (url) => (await gate, soundResponse(url)));
+    const audio = createAudio();
+    const loading = audio.loadAssets();
+
+    expect(() => audio.pluck(2)).not.toThrow();
+    // The gesture still unlocks sound.
+    expect(resume).toHaveBeenCalledOnce();
+    arrive();
+    expect(await loading).toBe(true);
+
+    expect(sources).toEqual([]);
+    expect(starts).toEqual([]);
+    expect(karplusStrong).not.toHaveBeenCalled();
+  });
+});
+
+describe('playback rate', () => {
+  it('is 1 for files recorded at their target pitch', async () => {
+    const { starts } = stubAudioContext();
+    const audio = await loadedAudio();
+    for (const string of [0, 1, 2, 3, 4, 5] as const) audio.pluck(string);
+    expect(STRING_FILE_FREQUENCIES_HZ).toEqual(STRING_FREQUENCIES_HZ);
+    expect(starts.map((start) => start.rate)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(starts.map((start) => start.file)).toEqual(SOUND_FILES.slice(0, 6));
+  });
+
+  it('is the target frequency divided by the file frequency, with vibrato around it', async () => {
+    const { starts, gains } = stubAudioContext();
+    const audio = await loadedAudio({ stringFileHz: [293.66, 329.63, 400, 440, 493.88, 587.33] });
+    audio.pluck(2, { vibrato: true });
+    expect(starts[0]!.rate).toBe(392 / 400);
+    expect(gains[1]!.gain.value).toBeCloseTo((0.006 * 392) / 400, 10);
+  });
 });
 
 describe('readLatencyMs', () => {
@@ -141,19 +245,19 @@ describe('the audio clock', () => {
 });
 
 describe('pluck', () => {
-  it('starts one source with the string sound at the current time', () => {
-    const { starts } = stubAudioContext();
-    const audio = createAudio();
+  it('starts one source with the recorded string at the current time, synthesizing nothing', async () => {
+    const { starts, sources } = stubAudioContext();
+    const audio = await loadedAudio();
     audio.pluck(2);
     expect(audio.available).toBe(true);
-    expect(starts).toHaveLength(1);
-    expect(starts[0].when).toBe(12.5);
-    expect(starts[0].samples).toEqual(karplusStrong(392, 44100, 1.5));
+    expect(sources).toHaveLength(1);
+    expect(starts).toEqual([{ when: 12.5, gain: 0.7, file: 'assets/audio/string-g4.ogg', rate: 1 }]);
+    expect(karplusStrong).not.toHaveBeenCalled();
   });
 
-  it('plays a muted pluck below 0.3 times the normal gain', () => {
+  it('plays a muted pluck below 0.3 times the normal gain', async () => {
     const { starts } = stubAudioContext();
-    const audio = createAudio();
+    const audio = await loadedAudio();
     audio.pluck(2);
     audio.pluck(2, { muted: true });
     expect(starts).toHaveLength(2);
@@ -161,9 +265,9 @@ describe('pluck', () => {
     expect(starts[1].gain).toBeLessThan(0.3 * starts[0].gain);
   });
 
-  it('fades a muted pluck out and stops it within 0.3 s', () => {
+  it('fades a muted pluck out and stops it after 0.25 s', async () => {
     const { gains, sources } = stubAudioContext();
-    createAudio().pluck(2, { muted: true });
+    (await loadedAudio()).pluck(2, { muted: true });
     const { gain } = gains[0]!;
     expect(gain.value).toBe(0.15);
     expect(gain.setValueAtTime.mock.calls).toEqual([[0.15, 12.5]]);
@@ -175,22 +279,22 @@ describe('pluck', () => {
     const stopAt: number = sources[0]!.stop.mock.calls[0]![0];
     expect(end).toBeGreaterThan(12.5);
     expect(end).toBeLessThanOrEqual(stopAt);
-    expect(stopAt - 12.5).toBeLessThanOrEqual(0.3);
+    expect(stopAt - 12.5).toBe(0.25);
   });
 
-  it('lets a normal pluck ring at its full gain and length', () => {
+  it('lets a normal pluck ring at its full gain and length', async () => {
     const { gains, sources, starts } = stubAudioContext();
-    createAudio().pluck(2);
+    (await loadedAudio()).pluck(2);
     expect(starts[0]!.gain).toBe(0.7);
-    expect(starts[0]!.samples).toHaveLength(1.5 * 44100);
     expect(gains[0]!.gain.setValueAtTime).not.toHaveBeenCalled();
     expect(gains[0]!.gain.exponentialRampToValueAtTime).not.toHaveBeenCalled();
     expect(sources[0]!.stop).not.toHaveBeenCalled();
   });
 
-  it.each([1, 2])('adds vibrato to the playback rate after a moment (base rate %s)', (playbackRate) => {
-    const { gains, sources, oscillators } = stubAudioContext({ playbackRate });
-    createAudio().pluck(2, { vibrato: true });
+  it.each([1, 2])('adds vibrato to the playback rate after a moment (base rate %s)', async (playbackRate) => {
+    const { gains, sources, oscillators } = stubAudioContext();
+    const stringFileHz = STRING_FREQUENCIES_HZ.map((hz) => hz / playbackRate);
+    (await loadedAudio({ stringFileHz })).pluck(2, { vibrato: true });
     expect(oscillators).toHaveLength(1);
     const [modulator] = oscillators;
     expect(modulator!.frequency.value).toBe(4.7);
@@ -203,9 +307,9 @@ describe('pluck', () => {
 
   it.each([undefined, {}, { vibrato: false }, { muted: true }, { muted: true, vibrato: true }])(
     'makes no modulator with %o',
-    (options) => {
+    async (options) => {
       const { gains, oscillators } = stubAudioContext();
-      createAudio().pluck(2, options);
+      (await loadedAudio()).pluck(2, options);
       expect(oscillators).toEqual([]);
       expect(gains).toHaveLength(1);
     },
@@ -213,9 +317,9 @@ describe('pluck', () => {
 
   it.each([{}, { muted: true }, { vibrato: true }])(
     'stops and disconnects its nodes when the source finishes (%o)',
-    (options) => {
+    async (options) => {
       const { gains, sources, oscillators } = stubAudioContext();
-      createAudio().pluck(2, options);
+      (await loadedAudio()).pluck(2, options);
       const nodes = [...sources, ...gains, ...oscillators];
       for (const node of nodes) expect(node.disconnect).not.toHaveBeenCalled();
       for (const modulator of oscillators) expect(modulator.stop).not.toHaveBeenCalled();
@@ -227,18 +331,21 @@ describe('pluck', () => {
     },
   );
 
-  it('synthesizes each string only once', () => {
-    const { createBuffer } = stubAudioContext();
-    const audio = createAudio();
+  it('decodes nothing again when a string is plucked', async () => {
+    const { decode, fetch } = stubAudioContext();
+    const audio = await loadedAudio();
     audio.pluck(2);
     audio.pluck(2);
     audio.pluck(3);
-    expect(createBuffer).toHaveBeenCalledTimes(2);
+    expect(decode).toHaveBeenCalledTimes(10);
+    expect(fetch).toHaveBeenCalledTimes(10);
   });
 
-  it('resumes a suspended context, as on the first user gesture', () => {
+  it('resumes a suspended context, as on the first user gesture', async () => {
     const { resume, starts } = stubAudioContext({ state: 'suspended' });
-    createAudio().pluck(0);
+    const audio = await loadedAudio();
+    expect(resume).not.toHaveBeenCalled();
+    audio.pluck(0);
     expect(resume).toHaveBeenCalledTimes(1);
     expect(starts).toHaveLength(1);
   });

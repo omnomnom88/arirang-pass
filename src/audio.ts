@@ -1,5 +1,6 @@
-/** Web Audio playback of the synthesized strings. */
-import { STRING_FREQUENCIES_HZ, karplusStrong } from './synth';
+/** Web Audio loading of the sound files and playback of the recorded strings. */
+import { DRUM_SOUND_URLS, STRING_FILE_FREQUENCIES_HZ, STRING_SOUND_URLS } from './sounds';
+import { STRING_FREQUENCIES_HZ } from './synth';
 
 /** 0 is the lowest (leftmost) string, 5 the highest. */
 export type StringIndex = 0 | 1 | 2 | 3 | 4 | 5;
@@ -14,11 +15,16 @@ export interface PluckOptions {
 export interface Audio {
   /** False when the browser gives no AudioContext; plucks are then silent. */
   readonly available: boolean;
+  /**
+   * Fetches and decodes every sound file, without resuming the context. Resolves, never rejects,
+   * to whether all of them loaded. Each file is tried once: later calls get the same answer.
+   */
+  loadAssets(): Promise<boolean>;
   /** Resumes a suspended context. Call it from a user gesture. */
   unlock(): void;
   /** Resumes the context for Play. Resolves to false, never rejects, when sound cannot start. */
   start(): Promise<boolean>;
-  /** Sounds a string now, on the audio clock. */
+  /** Sounds a string now, on the audio clock; silent if its file has not loaded. */
   pluck(string: StringIndex, options?: PluckOptions): void;
   /** The audio clock in milliseconds, or null while it is not running. */
   clockMs(): number | null;
@@ -26,7 +32,6 @@ export interface Audio {
   latencyMs(): number;
 }
 
-const PLUCK_SECONDS = 1.5;
 const GAIN = 0.7;
 const MUTED_GAIN = 0.15;
 /** A muted pluck fades to MUTED_END_GAIN (an exponential ramp cannot reach 0) and stops. */
@@ -58,13 +63,14 @@ export function readLatencyMs(context: {
  * plays silently. Browsers keep a new context suspended until a user gesture,
  * so each pluck resumes it.
  */
-export function createAudio(): Audio {
+export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}): Audio {
   let context: AudioContext;
   try {
     context = new AudioContext();
   } catch {
     return {
       available: false,
+      loadAssets: () => Promise.resolve(false),
       unlock: () => {},
       start: () => Promise.resolve(false),
       pluck: () => {},
@@ -73,19 +79,29 @@ export function createAudio(): Audio {
     };
   }
 
-  // Each string is synthesized once, on its first pluck.
+  // Filled string by string, as the files are decoded.
   const buffers: AudioBuffer[] = [];
+  let loading: Promise<boolean> | undefined;
 
-  function bufferFor(string: StringIndex): AudioBuffer {
-    let buffer = buffers[string];
-    if (!buffer) {
-      const { sampleRate } = context;
-      const samples = karplusStrong(STRING_FREQUENCIES_HZ[string], sampleRate, PLUCK_SECONDS);
-      buffer = context.createBuffer(1, samples.length, sampleRate);
-      buffer.getChannelData(0).set(samples);
-      buffers[string] = buffer;
+  /** One file, decoded; null when it cannot be fetched or decoded. */
+  async function loadSound(url: string): Promise<AudioBuffer | null> {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      return await context.decodeAudioData(await response.arrayBuffer());
+    } catch {
+      return null;
     }
-    return buffer;
+  }
+
+  async function loadAll(): Promise<boolean> {
+    const strings = STRING_SOUND_URLS.map(async (url, string) => {
+      const buffer = await loadSound(url);
+      if (buffer) buffers[string] = buffer;
+      return buffer;
+    });
+    const sounds = await Promise.all([...strings, ...DRUM_SOUND_URLS.map(loadSound)]);
+    return sounds.every((buffer) => buffer !== null);
   }
 
   function unlock(): void {
@@ -111,14 +127,19 @@ export function createAudio(): Audio {
 
   return {
     available: true,
+    loadAssets: () => (loading ??= loadAll()),
     unlock,
     start,
     clockMs: () => (context.state === 'running' ? context.currentTime * 1000 : null),
     latencyMs: () => readLatencyMs(context),
     pluck(string, { muted = false, vibrato = false } = {}) {
       unlock();
+      const buffer = buffers[string];
+      // Not loaded: nothing is made in its place, or kept for later.
+      if (!buffer) return;
       const source = context.createBufferSource();
-      source.buffer = bufferFor(string);
+      source.buffer = buffer;
+      source.playbackRate.value = STRING_FREQUENCIES_HZ[string] / stringFileHz[string]!;
       const gain = context.createGain();
       gain.gain.value = muted ? MUTED_GAIN : GAIN;
       source.connect(gain);
