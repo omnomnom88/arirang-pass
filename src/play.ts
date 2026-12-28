@@ -13,6 +13,7 @@ import {
   type Game,
 } from './game';
 import { fallingNotes } from './notes';
+import { strokeSlots } from './painting';
 import { STRING_PITCHES, type StringNumber } from './song';
 import { createStage } from './stage';
 
@@ -63,11 +64,17 @@ export function setUpPlay(
   let pluckInRun: ((string: StringIndex) => boolean) | undefined;
   let stopRun: (() => void) | undefined;
 
+  /** Publishes the score: the number of hits, and '1' or '0' for each stroke of the painting. */
+  function showScore(hit: ReadonlySet<number>): void {
+    document.body.dataset.hits = String(hit.size);
+    document.body.dataset.strokes = strokeSlots(hit).map(Number).join('');
+  }
+
   /** Shows the playing state in place of the Play button and its sound note. */
   function showPlaying(game: Game): void {
     document.body.dataset.state = game.state;
     document.body.dataset.audio = String(game.audio);
-    document.body.dataset.hits = '0';
+    showScore(new Set());
     button.hidden = true;
     say(subtitle, 'Pluck each big note at its bridge.');
     say(
@@ -82,6 +89,7 @@ export function setUpPlay(
     delete document.body.dataset.state;
     delete document.body.dataset.audio;
     delete document.body.dataset.hits;
+    delete document.body.dataset.strokes;
     button.hidden = false;
     say(subtitle, startSubtitle);
     say(message, 'The song is over. Press Play to play it again.');
@@ -184,7 +192,7 @@ export function setUpPlay(
         return true;
       }
       audio.pluck(index);
-      document.body.dataset.hits = String(run.hit.size);
+      showScore(run.hit);
       const grade = hit.judgement === 'great' ? 'Great' : 'Good';
       say(message, `${grade} · ${STRING_PITCHES[string].name}`);
       stage?.draw(fallingNotes(now, run.hit, latencyMs()));
