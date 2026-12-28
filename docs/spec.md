@@ -1,12 +1,12 @@
 # Arirang Pass
 
-> A calm browser rhythm game: pluck a six-string gayageum to Arirang with live drums while your hits paint an ink mountain pass.
+> A calm browser rhythm game: pluck a six-string gayageum to Arirang with drums while your hits reveal an ink mountain pass.
 
 _Written from a Flow Factory kickoff interview. Each line names the answer it came from (Q3) or the pitch; the interview is at the end. Flow Factory's Planner plans the work from this document, so change it here when the plan changes._
 
 ## Goal
 
-A first-time player finishes the 43.2-second Arirang in the browser, cannot fail, and ends with an ink painting of a mountain pass built from their hits (32 strokes, red sun if all 32). (pitch)
+A first-time player finishes the 43.2-second Arirang in the browser, cannot fail, and ends with an ink painting of a mountain pass revealed by their hits (32 parts, red sun if all 32). (pitch)
 
 ## Users
 
@@ -17,31 +17,31 @@ A first-time player finishes the 43.2-second Arirang in the browser, cannot fail
 
 ### 1. Start and try the strings
 
-1. Open the page: see the title 아리랑 · Arirang, six strings with keys S D F J K L, and one Play button.
-2. Press a key or click/tap a string: it sounds (first gesture unlocks audio) and the string swings.
+1. Open the page: see the title 아리랑 · Arirang, six strings with keys S D F J K L, and one Play button (disabled until all image and sound files have loaded).
+2. Press a key or click/tap a string: its recorded pluck sounds (first gesture unlocks audio) and the string swings.
 3. Press Play: sound is on and the song starts.
 
-**Done when:** Start screen shows title, 6 labelled strings and one Play button; plucking before Play makes sound; Play starts the song with audio running. (pitch, Q1)
+**Done when:** Start screen shows title, 6 labelled strings and one Play button; plucking makes the string's .ogg sound; Play is enabled only after all files loaded and starts the song with audio running. (pitch, Q1, Q2)
 
 ### 2. Play the song
 
-1. Hear two bars of drums alone (jing on step 1).
+1. Hear two bars of drums alone (jing on step 1), played from the drum files.
 2. Watch big notes (large, dark) and small notes (small, pale) glide down the strings, appearing 3.6 s early.
 3. Pluck the string when a note reaches the line: hit within 0.22 s (Great ≤0.09 s, Good ≤0.22 s).
-4. On a hit see the string swing and darken, its key light up, and one brush stroke appear in the painting; hear the note and any small note before the next big note.
-5. On a miss hear nothing, no stroke is added, and the song continues.
+4. On a hit see the string swing and darken, its key light up, and one more of the 32 brush-shaped parts of the painting revealed; hear the note and any small note before the next big note.
+5. On a miss hear nothing, that part stays hidden, and the song continues.
 6. Press Escape or the pause button to pause; on resume hear one bar of drums first.
 
-**Done when:** 32 big notes are scoreable, 28 small notes sound only after a hit big note; an unneeded pluck gives a muted sound with no penalty; drums stay in time with notes, also after pause. (pitch)
+**Done when:** 32 big notes are scoreable, 28 small notes sound only after a hit big note; a pluck with no note due plays the string quietly and cuts it short, no penalty; long notes (length 5+) get vibrato via playback speed; drums stay in time with notes, also after pause. (pitch)
 
 ### 3. See the result
 
 1. After bar 16 rings out, the result screen appears.
-2. See the finished painting large with text like '28 of 32 notes'.
-3. If all 32 were hit, see a red sun over the pass.
+2. See the painting large with text like '28 of 32 notes'.
+3. If all 32 were hit, see red-sun.png over the pass.
 4. Press Play again to restart.
 
-**Done when:** Result shows 'N of 32 notes' and one Play again button; red sun present only when N = 32; doing nothing gives '0 of 32 notes' with no errors. (pitch, Q4)
+**Done when:** Result shows 'N of 32 notes' and one Play again button; the sun appears only when N = 32; with 32 hits the painting is whole; doing nothing gives '0 of 32 notes' with no errors and drums playing to the end. (pitch, Q4)
 
 ### 4. Open a moment by link
 
@@ -49,43 +49,50 @@ A first-time player finishes the 43.2-second Arirang in the browser, cannot fail
 2. Open /?auto=1: the song plays itself perfectly.
 3. Open /?screen=result&hits=28: the result for 28 hits shows.
 
-**Done when:** Each URL renders the described state deterministically for screenshots and tests; auto=1 yields 32 of 32 and a complete painting. (pitch)
+**Done when:** Each URL renders the described state deterministically; auto=1 yields 32 of 32 and a complete painting. (pitch)
 
 ## Data
 
 - Song data exactly as in the pitch: 16 bars of 9 thirds (0.3 s each), 60 notes (32 big, 28 small), 43.2 s; strings 1–6 = D4 E4 G4 A4 B4 D5. Big notes never overlap and are ≥0.9 s apart. (pitch)
-- Drum pattern: semachi over 9 steps (janggu deong, –, –, deong, –, deok, kung, deok, –), plus buk and jing per the bar table; two lead-in bars before the song. (pitch)
-- Pure, unit-tested functions without browser code: song data, drum pattern, note timing, hit judgement, painting progress. (pitch)
+- Drum pattern unchanged: semachi over 9 steps (deong, –, –, deong, –, deok, kung, deok, –), buk and jing per the bar table, two lead-in bars. Deong = kung and deok played together. (pitch)
+- Images in assets/images/: mountain-pass.png (landscape on plain white, no sun, no text; laid on the paper so white disappears) and red-sun.png (square, transparent, shown only with 32 hits). (pitch)
+- Strings in assets/audio/: string-d4/e4/g4/a4/b4/d5.ogg, 3 s each, at 293.66, 329.63, 392, 440, 493.88, 587.33 Hz, no vibrato in file; each has a .wav master for the tuning test. (pitch)
+- Drums in assets/audio/: kung.ogg 0.8 s (142→92 Hz), deok.ogg 0.3 s, buk.ogg 1.2 s (104→66 Hz), jing.ogg 6 s (147 Hz). (pitch)
+- Pure, unit-tested functions without browser code: song data, drum pattern, note timing, hit judgement, painting progress, grid split of the 32 parts. A test checks each string's .wav master is within 5 cents after playback-speed correction. (pitch, Q3, Q4)
 
 ## Look and feel
 
-Korean ink painting: celadon-grey paper, ink-black strings and notes, deep indigo for the played string, red sun the only other color. All drawn in code; no particles, glow, shake or moving background. Strings have wooden bridges and keys at the pluck line. (pitch)
+Korean ink painting look: celadon-grey paper, ink-black strings and notes, deep indigo for the played string, red sun the only other color. Strings, bridges, notes and keys are drawn on the canvas; painting and sun come from image files. No particles, glow, shake or moving background. (pitch)
 
 ## Technology
 
-- TypeScript + Vite static site, 2D canvas for the game, HTML for buttons/title/result, Web Audio API for all sound (Karplus-Strong strings, synthesized drums); no assets (pitch)
+- TypeScript + Vite static site, 2D canvas for the game, HTML for buttons/title/result, Web Audio API playing pre-made .ogg files, PNG images; no server (pitch)
 - Tests run with `npm test`
 
 ## Quality bar
 
-- Strings, notes and keys are never covered by anything at any moment; the painting area is beside the strings in wide windows and above them in narrow ones and never overlaps. (pitch)
+- Strings, notes and keys are never covered; the painting area is beside the strings in wide windows and above them in narrow ones and never overlaps. (pitch)
 - Layouts verified at 1280×720 and 390×844; smooth on an ordinary laptop without a GPU. (pitch)
-- Pitch accurate within 5 cents; drums clearly quieter than strings; timing follows the audio clock. (pitch)
-- Keyboard-only and sound-off playable; big/small notes differ in size; reduced motion gives smaller swings and strokes without animation. (pitch)
+- Strings stay about 9 dB louder than the drums; timing follows the audio clock; each string within 5 cents after correction. (pitch)
+- Keyboard-only and sound-off playable; big/small notes differ in size; reduced motion gives smaller swings and parts revealed without animation. (pitch)
 
 ## Not in v1
 
 - Other songs or instruments, difficulty levels, song editor, recording, sharing, leaderboards, lyrics, multiplayer, mobile app. (pitch)
-- Server, accounts, saved data, image or audio files, WebGL. (pitch)
-- Lives, combos, speed-ups, flashing messages, latency calibration. (pitch, Q2)
+- Server, accounts, saved data, WebGL, sound built from tones in code (replaces Karplus-Strong and code drums). (pitch)
+- Lives, combos, speed-ups, flashing messages, latency calibration screen, retry of failed file loads. (pitch, Q2, Q5)
 
 ## Assumptions
 
-- Because audio may be blocked, the Play button (and first string pluck) resumes the AudioContext; the start screen shows a short line 'Sound will turn on when you press Play' before Play. If audio still cannot start, the game plays silently rather than failing. (Q1)
-- Timing uses the audio clock for note schedule; a fixed input/output latency offset is read from AudioContext.outputLatency (baseLatency fallback) and subtracted when judging hits. No calibration screen. (Q2)
-- In narrow windows the painting sits above the strings at about 30% of window height, while strings keep the rest; it never overlaps them. (Q3)
-- Result screen offers only the painting, the score and Play again; no share, save or other buttons. (Q4)
-- Strokes appear in fixed song order: the nth hit big note adds stroke n's position of its own index, so missed notes leave gaps in place. (pitch)
+- Audio is unlocked by the first pluck or Play; the start screen shows 'Sound will turn on when you press Play'. (Q1)
+- Hit judging subtracts AudioContext.outputLatency (baseLatency fallback); no calibration screen. (Q2)
+- In narrow windows the painting sits above the strings at about 30% of window height; never overlaps them. (Q3)
+- Result screen offers only the painting, the score and Play again. (Q4)
+- If any image or sound file fails to load, Play stays blocked with a short message and no retry. (Q2, Q5)
+- mountain-pass.png is split into 32 pieces by a fixed grid (e.g. 8×4), numbered in song order (far mountains first, traveler last); hit n reveals piece n, so missed notes leave gaps in place. Grid cells are masked with a brush-shaped edge in code. (Q1)
+- The game loads the compressed .ogg files; the .wav masters are only used by the tuning test and are not shipped. (Q3, Q4)
+- Vibrato and tuning corrections use playbackRate on the string samples; vibrato is about 4.7 Hz on notes of length 5+, starting after a moment. (pitch)
+- A pluck with no note due plays the string at low gain and cuts it off after a short fade. (pitch)
 
 ## Screens
 
@@ -102,7 +109,8 @@ Clickable mockups of the main flows, approved in the kickoff. Build the screens 
 
 | | Question | Answer |
 |---|---|---|
-| Q1 | What should happen with sound when the page first loads on a touch phone or browser that blocks audio? | Ask for sound before Play |
-| Q2 | How should the note timing handle audio delay on different devices? | You decide (see the assumptions) |
-| Q3 | In narrow windows (390 × 844), how large should the painting be during play? | You decide (see the assumptions) |
-| Q4 | What does the result screen offer besides Play again? | You decide (see the assumptions) |
+| Q1 | How should the 32 brush-shaped parts of mountain-pass.png be made? | Split one image into 32 pieces by a fixed grid |
+| Q2 | What should happen if an image or sound file fails to load? | Block Play until all files load |
+| Q3 | Which audio format should be shipped, given .wav masters are tested for tuning? | You decide (see the assumptions) |
+| Q4 | Which audio format should the game load, given the .wav masters used for tuning tests? | You decide (see the assumptions) |
+| Q5 | If an image or sound file fails to load, what should happen? | Block Play until all files load, no retry |
