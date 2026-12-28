@@ -1,4 +1,5 @@
-/** Web Audio loading of the sound files and playback of the recorded strings. */
+/** Web Audio loading of the sound files and playback of the recorded strings and drums. */
+import type { DrumSound } from './drums';
 import { DRUM_SOUND_URLS, STRING_FILE_FREQUENCIES_HZ, STRING_SOUND_URLS } from './sounds';
 import { STRING_FREQUENCIES_HZ } from './synth';
 
@@ -10,6 +11,12 @@ export interface PluckOptions {
   readonly muted?: boolean;
   /** Vibrato, for a long note. A muted pluck has none. */
   readonly vibrato?: boolean;
+}
+
+export interface ScheduledDrum {
+  readonly sound: DrumSound;
+  /** When it sounds, on the audio clock (as clockMs reads it). */
+  readonly atMs: number;
 }
 
 export interface Audio {
@@ -26,6 +33,13 @@ export interface Audio {
   start(): Promise<boolean>;
   /** Sounds a string now, on the audio clock; silent if its file has not loaded. */
   pluck(string: StringIndex, options?: PluckOptions): void;
+  /**
+   * Sets drum sounds to play at their times. Nothing is scheduled while the clock is not running,
+   * and a sound whose file has not loaded is left out.
+   */
+  scheduleDrums(drums: readonly ScheduledDrum[]): void;
+  /** Stops every scheduled drum, sounding or still to come. */
+  cancelDrums(): void;
   /** The audio clock in milliseconds, or null while it is not running. */
   clockMs(): number | null;
   /** How late sound is heard, as readLatencyMs reports it. */
@@ -34,6 +48,8 @@ export interface Audio {
 
 const GAIN = 0.7;
 const MUTED_GAIN = 0.15;
+/** The strings stay 9 dB louder than the drums. */
+const DRUM_GAIN = GAIN / 10 ** (9 / 20);
 /** A muted pluck fades to MUTED_END_GAIN (an exponential ramp cannot reach 0) and stops. */
 const MUTED_SECONDS = 0.25;
 const MUTED_END_GAIN = 0.001;
@@ -74,6 +90,8 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
       unlock: () => {},
       start: () => Promise.resolve(false),
       pluck: () => {},
+      scheduleDrums: () => {},
+      cancelDrums: () => {},
       clockMs: () => null,
       latencyMs: () => 0,
     };
@@ -81,6 +99,9 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
 
   // Filled string by string, as the files are decoded.
   const buffers: AudioBuffer[] = [];
+  const drumBuffers: Partial<Record<DrumSound, AudioBuffer>> = {};
+  /** The drum sources that have not ended, each with what takes it off the output. */
+  const drumSources = new Map<AudioBufferSourceNode, () => void>();
   let loading: Promise<boolean> | undefined;
 
   /** One file, decoded; null when it cannot be fetched or decoded. */
@@ -100,7 +121,12 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
       if (buffer) buffers[string] = buffer;
       return buffer;
     });
-    const sounds = await Promise.all([...strings, ...DRUM_SOUND_URLS.map(loadSound)]);
+    const drums = (Object.keys(DRUM_SOUND_URLS) as DrumSound[]).map(async (sound) => {
+      const buffer = await loadSound(DRUM_SOUND_URLS[sound]);
+      if (buffer) drumBuffers[sound] = buffer;
+      return buffer;
+    });
+    const sounds = await Promise.all([...strings, ...drums]);
     return sounds.every((buffer) => buffer !== null);
   }
 
@@ -125,12 +151,46 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
     }
   }
 
+  const clockMs = () => (context.state === 'running' ? context.currentTime * 1000 : null);
+
+  function scheduleDrums(drums: readonly ScheduledDrum[]): void {
+    // A stopped context would hold the sounds and let them all out when it resumes.
+    if (clockMs() === null) return;
+    for (const { sound, atMs } of drums) {
+      const buffer = drumBuffers[sound];
+      if (!buffer) continue;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const gain = context.createGain();
+      gain.gain.value = DRUM_GAIN;
+      source.connect(gain);
+      gain.connect(context.destination);
+      const release = () => {
+        drumSources.delete(source);
+        source.disconnect();
+        gain.disconnect();
+      };
+      drumSources.set(source, release);
+      source.onended = release;
+      source.start(atMs / 1000);
+    }
+  }
+
+  function cancelDrums(): void {
+    for (const [source, release] of drumSources) {
+      source.stop();
+      release();
+    }
+  }
+
   return {
     available: true,
     loadAssets: () => (loading ??= loadAll()),
     unlock,
     start,
-    clockMs: () => (context.state === 'running' ? context.currentTime * 1000 : null),
+    scheduleDrums,
+    cancelDrums,
+    clockMs,
     latencyMs: () => readLatencyMs(context),
     pluck(string, { muted = false, vibrato = false } = {}) {
       unlock();

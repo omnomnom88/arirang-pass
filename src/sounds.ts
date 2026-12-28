@@ -12,6 +12,7 @@ import stringD4 from '../assets/audio/string-d4.ogg?url';
 import stringD5 from '../assets/audio/string-d5.ogg?url';
 import stringE4 from '../assets/audio/string-e4.ogg?url';
 import stringG4 from '../assets/audio/string-g4.ogg?url';
+import type { DrumSound } from './drums';
 
 /** The six string files, lowest first. */
 export const STRING_SOUND_URLS: readonly string[] = [stringD4, stringE4, stringG4, stringA4, stringB4, stringD5];
@@ -22,5 +23,5 @@ export const STRING_SOUND_URLS: readonly string[] = [stringD4, stringE4, stringG
  */
 export const STRING_FILE_FREQUENCIES_HZ: readonly number[] = [293.66, 329.63, 392, 440, 493.88, 587.33];
 
-/** The drum files. They are loaded before Play; nothing plays them yet. */
-export const DRUM_SOUND_URLS: readonly string[] = [kung, deok, buk, jing];
+/** The drum files, by sound. */
+export const DRUM_SOUND_URLS: Readonly<Record<DrumSound, string>> = { kung, deok, buk, jing };

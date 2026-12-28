@@ -1,7 +1,9 @@
 /** The Play button: turns sound on, runs the song, pauses it and judges the plucks made during it. */
 import type { Audio, StringIndex } from './audio';
+import { drumHits, drumsBetween, hitSounds, type DrumHit } from './drums';
 import {
   LEAD_IN_MS,
+  RESUME_BAR_MS,
   RUN_MS,
   START,
   createRun,
@@ -27,6 +29,9 @@ export interface Frames {
 
 /** Notes at least this long, in thirds, are played with vibrato. */
 const VIBRATO_THIRDS = 5;
+
+/** A resume bar that a frame ends later than this leaves the drums out of step with the notes. */
+const LATE_MS = 50;
 
 /** How NOTES[index] sounds when the song plays it. */
 const noteSound = (index: number) => ({ vibrato: noteLengthThirds(index) >= VIBRATO_THIRDS });
@@ -118,6 +123,20 @@ export function setUpPlay(
     const box = document.querySelector<HTMLElement>('#strings');
     const stage = box && createStage(box);
     let frame = 0;
+    /** When the resume bar ends on the audio clock; undefined if its drums were not scheduled. */
+    let barEndMs: number | undefined;
+
+    /** Schedules hits whose times count from `originMs` on the audio clock. */
+    function scheduleDrums(hits: DrumHit[], originMs: number): void {
+      audio.scheduleDrums(
+        hits.flatMap(hitSounds).map(({ sound, timeMs }) => ({ sound, atMs: originMs + timeMs })),
+      );
+    }
+
+    /** Schedules the rest of the run's drums, the run being `fromMs` in at `atMs`. */
+    function scheduleRest(fromMs: number, atMs: number): void {
+      scheduleDrums(drumsBetween(fromMs, RUN_MS), atMs - fromMs);
+    }
 
     const pauseButton = document.createElement('button');
     pauseButton.type = 'button';
@@ -138,12 +157,19 @@ export function setUpPlay(
         const elapsed = elapsedMs();
         if (elapsed >= RUN_MS) return; // over, though no frame has noticed yet
         game = pause(game, elapsed - LEAD_IN_MS);
+        audio.cancelDrums();
         showState('Paused. Resume gives you one bar first.');
       } else if (game.state === 'paused') {
         if (game.audio) audio.unlock();
         game = resume(game);
         barClock = startClock();
         barCounted = 0;
+        const now = game.audio ? audio.clockMs() : null;
+        barEndMs = now === null ? undefined : now + RESUME_BAR_MS;
+        if (now !== null) {
+          scheduleDrums(drumHits(0), now);
+          scheduleRest(game.songMs! + LEAD_IN_MS, now + RESUME_BAR_MS);
+        }
         showState('One bar, then the song carries on…');
       }
     }
@@ -166,6 +192,12 @@ export function setUpPlay(
         if (game.state === 'playing') {
           before = game.songMs! + LEAD_IN_MS;
           clock = startClock();
+          // A late frame (a hidden tab draws none) starts the song late: move the drums with it.
+          const now = game.audio ? audio.clockMs() : null;
+          if (now !== null && (barEndMs === undefined || Math.abs(now - barEndMs) > LATE_MS)) {
+            audio.cancelDrums();
+            scheduleRest(before, now);
+          }
           showState('Back in the song.');
         }
       }
@@ -210,12 +242,15 @@ export function setUpPlay(
 
     stopRun = () => {
       frames.cancel(frame);
+      audio.cancelDrums();
       document.removeEventListener('keydown', onKeyDown);
       pauseButton.remove();
       stage?.remove();
       pluckInRun = stopRun = undefined;
     };
 
+    const startMs = game.audio ? audio.clockMs() : null;
+    if (startMs !== null) scheduleRest(0, startMs);
     update();
   }
 

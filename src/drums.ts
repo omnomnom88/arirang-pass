@@ -1,5 +1,8 @@
 /** The drum pattern from docs/spec.md § Data: semachi. No browser code here. */
-import { THIRDS_PER_BAR, THIRD_MS } from './song';
+import { BARS, THIRDS_PER_BAR, THIRD_MS } from './song';
+
+/** The recorded drum sounds. A janggu 'deong' has none of its own. */
+export type DrumSound = 'kung' | 'deok' | 'buk' | 'jing';
 
 export type DrumHit =
   | {
@@ -53,4 +56,22 @@ export function drumHits(barIndex: number): DrumHit[] {
  */
 export function leadInDrumHits(): DrumHit[] {
   return Array.from({ length: LEAD_IN_BARS }, (_, bar) => drumHits(bar)).flat();
+}
+
+/**
+ * The drum hits of a whole run (the lead-in and then the song) with timeMs in [fromMs, toMs),
+ * timed from the start of the lead-in.
+ */
+export function drumsBetween(fromMs: number, toMs: number): DrumHit[] {
+  return Array.from({ length: LEAD_IN_BARS + BARS }, (_, bar) => drumHits(bar))
+    .flat()
+    .filter(({ timeMs }) => timeMs >= fromMs && timeMs < toMs);
+}
+
+/** The sounds that make up a hit: deong is kung and deok played together. */
+export function hitSounds(hit: DrumHit): { readonly sound: DrumSound; readonly timeMs: number }[] {
+  const { timeMs } = hit;
+  const sounds: DrumSound[] =
+    hit.instrument !== 'janggu' ? [hit.instrument] : hit.stroke === 'deong' ? ['kung', 'deok'] : [hit.stroke];
+  return sounds.map((sound) => ({ sound, timeMs }));
 }

@@ -2,8 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { START_TIMEOUT_MS, createAudio, type Audio } from './audio';
+import { START_TIMEOUT_MS, createAudio, type Audio, type ScheduledDrum } from './audio';
+import { drumHits, drumsBetween, hitSounds, type DrumHit } from './drums';
 import { decodeFake, stubFetch } from './fake-sounds';
+import { RUN_MS } from './game';
 import { setUpInstrument } from './instrument';
 import { setUpLoading } from './loading';
 import { BIG_RADIUS, SMALL_RADIUS } from './notes';
@@ -75,6 +77,10 @@ describe('the song', () => {
 
   /** The page with a fake audio output, a fake clock and frames run by hand. */
   async function setUp({ sound = true, latency = 0 } = {}) {
+    // What is scheduled and not cancelled, and the order of the calls.
+    let drums: ScheduledDrum[] = [];
+    const scheduleDrums = vi.fn((more: readonly ScheduledDrum[]) => void drums.push(...more));
+    const cancelDrums = vi.fn(() => void (drums = []));
     const page = new DOMParser().parseFromString(html, 'text/html');
     document.body.innerHTML = page.body.innerHTML;
 
@@ -109,6 +115,8 @@ describe('the song', () => {
       unlock: () => {},
       start: async () => (running = sound),
       pluck,
+      scheduleDrums,
+      cancelDrums,
       // A silent context is there, but suspended: its clock does not run.
       clockMs: () => (running ? time + 5000 : null),
       latencyMs: () => latency,
@@ -137,6 +145,11 @@ describe('the song', () => {
       box,
       pluck,
       pending,
+      scheduleDrums,
+      cancelDrums,
+      drums: () => drums,
+      /** The audio clock at `elapsed` ms after Play started. */
+      audioMs: (elapsed: number) => started + elapsed + 5000,
       arcs: () => arcs,
       async start() {
         button.click();
@@ -379,6 +392,73 @@ describe('the song', () => {
 
     await game.start();
     expect(strokes()).toBe(none);
+  });
+
+  /** The sounds of `hits`, with their times counted from `originMs` on the audio clock. */
+  const soundsAt = (hits: DrumHit[], originMs: number) =>
+    hits.flatMap(hitSounds).map(({ sound, timeMs }) => ({ sound, atMs: originMs + timeMs }));
+
+  it('schedules the drums of the lead-in and the song when the run starts', async () => {
+    const game = await setUp();
+    await game.start();
+    expect(game.drums()).toEqual(soundsAt(drumsBetween(0, RUN_MS), game.audioMs(0)));
+    // Frames add none.
+    game.at(10_000);
+    expect(game.scheduleDrums).toHaveBeenCalledOnce();
+  });
+
+  it.each([2000, 10_000])('cancels the drums on pause and plays one bar on resume (at %s ms)', async (at) => {
+    const game = await setUp();
+    await game.start();
+    game.at(at);
+    escape();
+    expect(game.cancelDrums).toHaveBeenCalledOnce();
+    expect(game.drums()).toEqual([]);
+
+    game.at(20_000);
+    escape();
+    const bar = soundsAt(drumHits(0), game.audioMs(20_000));
+    const rest = soundsAt(drumsBetween(at, RUN_MS), game.audioMs(22_700) - at);
+    expect(game.drums()).toEqual([...bar, ...rest]);
+    expect(rest.every(({ atMs }) => atMs >= game.audioMs(22_700))).toBe(true);
+
+    // The song carries on in time: nothing is scheduled again, and the bar's tails ring on.
+    game.at(22_710);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.cancelDrums).toHaveBeenCalledOnce();
+    expect(game.drums()).toEqual([...bar, ...rest]);
+  });
+
+  it('moves the drums with the song when a late frame ends the resume bar', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(10_000);
+    escape();
+    escape();
+    game.at(30_000);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.drums()).toEqual(soundsAt(drumsBetween(10_000, RUN_MS), game.audioMs(30_000) - 10_000));
+  });
+
+  it('schedules no drums when sound could not start', async () => {
+    const game = await setUp({ sound: false });
+    await game.start();
+    game.at(10_000);
+    escape();
+    escape();
+    game.at(12_700);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.scheduleDrums).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending drums when the song ends', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(48_599);
+    expect(game.cancelDrums).not.toHaveBeenCalled();
+    game.at(48_600);
+    expect(game.cancelDrums).toHaveBeenCalledOnce();
+    expect(game.drums()).toEqual([]);
   });
 
   it('runs the whole lead-in and song, stops, and starts afresh', async () => {
