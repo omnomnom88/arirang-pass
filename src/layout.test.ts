@@ -32,8 +32,12 @@ async function openPage(width: number, height: number): Promise<Page> {
   onTestFinished(() => browser.close());
   const page = await browser.newPage({ viewport: { width, height } });
   await page.goto(server.resolvedUrls!.local[0]!);
+  await loaded(page);
   return page;
 }
+
+/** Waits for the real browser to fetch and decode every sound, which enables Play. */
+const loaded = (page: Page) => page.locator('.play:enabled').waitFor();
 
 const boxOf = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
@@ -85,12 +89,13 @@ it.each([
   [390, 844],
 ])('draws the falling notes on the strings and the pluck line at %i×%i', async (width, height) => {
   const page = await openPage(width, height);
-  // No sound and a clock the test controls.
+  // No sound, as when the browser refuses to resume, and a clock the test controls.
   await page.clock.install({ time: 0 });
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'AudioContext', { value: undefined });
+    window.AudioContext.prototype.resume = () => Promise.reject(new Error('not allowed'));
   });
   await page.reload();
+  await loaded(page);
   await page.clock.pauseAt(1000);
   const before = await boxOf(page, '.strings');
   await page.getByRole('button', { name: 'Play', exact: true }).click();

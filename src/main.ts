@@ -1,5 +1,6 @@
-import { createAudio, type Audio } from './audio';
+import { createAudio } from './audio';
 import { setUpInstrument } from './instrument';
+import { setUpLoading } from './loading';
 import { drawEmptyPass } from './painting';
 import { setUpPlay } from './play';
 
@@ -9,12 +10,13 @@ if (canvas) {
   drawEmptyPass(canvas, border || '#a9b3ab');
 }
 
-// One sound output for the strings and Play, created on the first user gesture.
-let audio: Audio | undefined;
-const getAudio = () => (audio ??= createAudio());
+// One sound output for loading, the strings and Play. It stays suspended until a user gesture.
+const audio = createAudio();
+const getAudio = () => audio;
 
 const button = document.querySelector<HTMLButtonElement>('.play');
 const play = button ? setUpPlay(button, getAudio) : undefined;
+if (button) void setUpLoading(button, audio);
 
 // While the song runs, Play judges the plucks.
 const strings = document.querySelector<HTMLElement>('#strings');

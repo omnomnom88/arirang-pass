@@ -45,8 +45,8 @@ describe('title page', () => {
     expect(document.body.dataset.state).toBeUndefined();
   });
 
-  it('says that sound turns on with Play', () => {
-    expect(document.body.textContent).toContain('Sound will turn on when you press Play');
+  it('says that sound is loading', () => {
+    expect(document.body.textContent).toContain('Loading sounds…');
   });
 
   it('keeps the title and logs no error when Play is clicked', async () => {
