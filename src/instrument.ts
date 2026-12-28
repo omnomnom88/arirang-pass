@@ -3,14 +3,14 @@ import { createAudio, type Audio } from './audio';
 import { setUpStrings } from './strings';
 
 /**
- * Sets up the strings in `box` with their sound. The audio is created on the first pluck,
- * a user gesture, so the browser lets it start.
+ * Sets up the strings in `box` with their sound. The audio is asked of `getAudio` on the first
+ * pluck, a user gesture, so the browser lets it start.
  * Returns a function that removes the listeners and pending timers.
  */
-export function setUpInstrument(box: HTMLElement): () => void {
+export function setUpInstrument(box: HTMLElement, getAudio: () => Audio = createAudio): () => void {
   let audio: Audio | undefined;
   const removeStrings = setUpStrings(box, (index) => {
-    audio ??= createAudio();
+    audio ??= getAudio();
     audio.pluck(index);
   });
 

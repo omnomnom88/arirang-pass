@@ -65,6 +65,21 @@ it('puts the painting beside the strings at 1280×720, without scrolling', async
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720);
 }, 60_000);
 
+it('replaces Play and its note with a playing state, keeping the strings in place', async () => {
+  const page = await openPage(1280, 720);
+  const errors: Error[] = [];
+  page.on('pageerror', (error) => errors.push(error));
+  const before = await boxOf(page, '.strings');
+
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.locator('body[data-state="playing"]').waitFor();
+
+  expect(await page.locator('.play').isVisible()).toBe(false);
+  expect(await page.getByText('Sound will turn on when you press Play').count()).toBe(0);
+  expect(await boxOf(page, '.strings')).toEqual(before);
+  expect(errors).toEqual([]);
+}, 60_000);
+
 it('lights the key of a plucked string, and swings its line only without reduced motion', async () => {
   const page = await openPage(1280, 720);
   // Plucks and reads in the same task, long before the 450 ms end.

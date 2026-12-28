@@ -228,6 +228,13 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  /* The height of Play, so the strings keep their size once it is gone. */
+  min-height: 52px;
+}
+
+/* While playing, the strings are framed in indigo. */
+[data-state='playing'] .strings {
+  border-color: var(--accent);
 }
 
 .msg {
@@ -247,6 +254,7 @@ main {
   border-radius: var(--radius);
   font: inherit;
   font-size: 20px;
+  line-height: 24px;
   font-weight: 700;
   cursor: pointer;
 }
