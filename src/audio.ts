@@ -1,4 +1,5 @@
-/** Web Audio loading of the sound files and playback of the recorded strings. */
+/** Web Audio loading of the sound files and playback of the recorded strings and drums. */
+import { drumSounds, type DrumHit, type DrumSound } from './drums';
 import { DRUM_SOUND_URLS, STRING_FILE_FREQUENCIES_HZ, STRING_SOUND_URLS } from './sounds';
 import { STRING_FREQUENCIES_HZ } from './synth';
 
@@ -26,6 +27,12 @@ export interface Audio {
   start(): Promise<boolean>;
   /** Sounds a string now, on the audio clock; silent if its file has not loaded. */
   pluck(string: StringIndex, options?: PluckOptions): void;
+  /**
+   * Schedules the drum files of `hits` on the audio clock, each hit at startSeconds + its timeMs.
+   * Nothing is scheduled while the clock is not running. Returns a function that silences them all:
+   * those still to come and those still ringing.
+   */
+  scheduleDrums(hits: readonly DrumHit[], startSeconds: number): () => void;
   /** The audio clock in milliseconds, or null while it is not running. */
   clockMs(): number | null;
   /** How late sound is heard, as readLatencyMs reports it. */
@@ -33,6 +40,8 @@ export interface Audio {
 }
 
 const GAIN = 0.7;
+/** The strings stay 9 dB louder than the drums. */
+const DRUM_GAIN = GAIN / 10 ** (9 / 20);
 const MUTED_GAIN = 0.15;
 /** A muted pluck fades to MUTED_END_GAIN (an exponential ramp cannot reach 0) and stops. */
 const MUTED_SECONDS = 0.25;
@@ -74,6 +83,7 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
       unlock: () => {},
       start: () => Promise.resolve(false),
       pluck: () => {},
+      scheduleDrums: () => () => {},
       clockMs: () => null,
       latencyMs: () => 0,
     };
@@ -81,6 +91,7 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
 
   // Filled string by string, as the files are decoded.
   const buffers: AudioBuffer[] = [];
+  const drumBuffers: Partial<Record<DrumSound, AudioBuffer>> = {};
   let loading: Promise<boolean> | undefined;
 
   /** One file, decoded; null when it cannot be fetched or decoded. */
@@ -100,8 +111,41 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
       if (buffer) buffers[string] = buffer;
       return buffer;
     });
-    const sounds = await Promise.all([...strings, ...DRUM_SOUND_URLS.map(loadSound)]);
+    const drums = Object.entries(DRUM_SOUND_URLS).map(async ([sound, url]) => {
+      const buffer = await loadSound(url);
+      if (buffer) drumBuffers[sound as DrumSound] = buffer;
+      return buffer;
+    });
+    const sounds = await Promise.all([...strings, ...drums]);
     return sounds.every((buffer) => buffer !== null);
+  }
+
+  function scheduleDrums(hits: readonly DrumHit[], startSeconds: number): () => void {
+    const scheduled = new Set<AudioBufferSourceNode>();
+    // A stopped context would hold the sounds and let them out when it resumes.
+    if (context.state === 'running') {
+      for (const { sound, timeMs } of hits.flatMap(drumSounds)) {
+        const buffer = drumBuffers[sound];
+        if (!buffer) continue;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        const gain = context.createGain();
+        gain.gain.value = DRUM_GAIN;
+        source.connect(gain);
+        gain.connect(context.destination);
+        source.onended = () => {
+          scheduled.delete(source);
+          source.disconnect();
+          gain.disconnect();
+        };
+        source.start(startSeconds + timeMs / 1000);
+        scheduled.add(source);
+      }
+    }
+    return () => {
+      for (const source of scheduled) source.stop();
+      scheduled.clear();
+    };
   }
 
   function unlock(): void {
@@ -130,6 +174,7 @@ export function createAudio({ stringFileHz = STRING_FILE_FREQUENCIES_HZ } = {}):
     loadAssets: () => (loading ??= loadAll()),
     unlock,
     start,
+    scheduleDrums,
     clockMs: () => (context.state === 'running' ? context.currentTime * 1000 : null),
     latencyMs: () => readLatencyMs(context),
     pluck(string, { muted = false, vibrato = false } = {}) {

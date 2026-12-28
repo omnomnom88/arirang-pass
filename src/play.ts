@@ -1,7 +1,9 @@
 /** The Play button: turns sound on, runs the song, pauses it and judges the plucks made during it. */
 import type { Audio, StringIndex } from './audio';
+import { drumsBetween } from './drums';
 import {
   LEAD_IN_MS,
+  RESUME_BAR_MS,
   RUN_MS,
   START,
   createRun,
@@ -27,6 +29,9 @@ export interface Frames {
 
 /** Notes at least this long, in thirds, are played with vibrato. */
 const VIBRATO_THIRDS = 5;
+
+/** Rounding in the clock's arithmetic must not lose a drum hit due at the very moment reached. */
+const ROUNDING_MS = 0.001;
 
 /** How NOTES[index] sounds when the song plays it. */
 const noteSound = (index: number) => ({ vibrato: noteLengthThirds(index) >= VIBRATO_THIRDS });
@@ -69,6 +74,13 @@ export function setUpPlay(
   let disposed = false;
   let pluckInRun: ((string: StringIndex) => boolean) | undefined;
   let stopRun: (() => void) | undefined;
+  // Outlives its run: the last drums ring on after it, until the next run or dispose.
+  let stopDrums: (() => void) | undefined;
+
+  function cancelDrums(): void {
+    stopDrums?.();
+    stopDrums = undefined;
+  }
 
   /** Publishes the score: the number of hits, and '1' or '0' for each stroke of the painting. */
   function showScore(hit: ReadonlySet<number>): void {
@@ -124,6 +136,42 @@ export function setUpPlay(
     pauseButton.className = 'pause';
     pauseButton.textContent = 'Pause';
     button.after(pauseButton);
+    cancelDrums(); // the run before may still be ringing
+
+    /**
+     * Schedules all the drums still to come, on the audio clock the song follows: what is left of
+     * a resume bar (bar 0's pattern), then the run's from the position reached.
+     */
+    function scheduleRunDrums(now: number): () => void {
+      let barLeft = 0;
+      let position: number;
+      let stopBar: (() => void) | undefined;
+      if (game.state === 'resuming') {
+        const spent = barClock();
+        barLeft = RESUME_BAR_MS - spent;
+        position = game.songMs! + LEAD_IN_MS;
+        const hits = drumsBetween(spent - ROUNDING_MS, RESUME_BAR_MS);
+        stopBar = audio.scheduleDrums(hits, (now - spent) / 1000);
+      } else {
+        position = elapsedMs();
+      }
+      const hits = drumsBetween(position - ROUNDING_MS, RUN_MS);
+      const stopRest = audio.scheduleDrums(hits, (now + barLeft - position) / 1000);
+      return () => {
+        stopBar?.();
+        stopRest();
+      };
+    }
+
+    /**
+     * Keeps the drums with the song: none while it is paused or the audio clock stands still (the
+     * song then goes on by the other clock), else scheduled once.
+     */
+    function syncDrums(): void {
+      const now = game.audio ? audio.clockMs() : null;
+      if (now === null || game.state === 'paused') cancelDrums();
+      else stopDrums ??= scheduleRunDrums(now);
+    }
 
     /** Shows a change between playing, paused and resuming. */
     function showState(text: string): void {
@@ -138,12 +186,14 @@ export function setUpPlay(
         const elapsed = elapsedMs();
         if (elapsed >= RUN_MS) return; // over, though no frame has noticed yet
         game = pause(game, elapsed - LEAD_IN_MS);
+        syncDrums();
         showState('Paused. Resume gives you one bar first.');
       } else if (game.state === 'paused') {
         if (game.audio) audio.unlock();
         game = resume(game);
         barClock = startClock();
         barCounted = 0;
+        syncDrums();
         showState('One bar, then the song carries on…');
       }
     }
@@ -164,11 +214,15 @@ export function setUpPlay(
         game = tick(game, spent - barCounted);
         barCounted = spent;
         if (game.state === 'playing') {
-          before = game.songMs! + LEAD_IN_MS;
+          // With sound the drums went on when the bar ended, however late this frame is.
+          const late = game.audio ? spent - RESUME_BAR_MS : 0;
+          before = game.songMs! + LEAD_IN_MS + late;
           clock = startClock();
           showState('Back in the song.');
         }
       }
+      // Catches a clock that has stopped, or started, since the last frame.
+      syncDrums();
       if (game.state === 'playing') {
         const elapsed = elapsedMs();
         if (elapsed >= RUN_MS) {
@@ -240,6 +294,7 @@ export function setUpPlay(
       disposed = true;
       button.removeEventListener('click', onClick);
       stopRun?.();
+      cancelDrums();
     },
   };
 }

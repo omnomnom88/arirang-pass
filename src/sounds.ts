@@ -2,6 +2,7 @@
  * The recorded sound files. Imported so that Vite serves them and ships them with the build (each
  * is over its 4 kB inlining limit, so stays a file of its own). The .wav masters are never loaded.
  */
+import type { DrumSound } from './drums';
 import buk from '../assets/audio/buk.ogg?url';
 import deok from '../assets/audio/deok.ogg?url';
 import jing from '../assets/audio/jing.ogg?url';
@@ -22,5 +23,5 @@ export const STRING_SOUND_URLS: readonly string[] = [stringD4, stringE4, stringG
  */
 export const STRING_FILE_FREQUENCIES_HZ: readonly number[] = [293.66, 329.63, 392, 440, 493.88, 587.33];
 
-/** The drum files. They are loaded before Play; nothing plays them yet. */
-export const DRUM_SOUND_URLS: readonly string[] = [kung, deok, buk, jing];
+/** The drum files, by the sound each holds. */
+export const DRUM_SOUND_URLS: Readonly<Record<DrumSound, string>> = { kung, deok, buk, jing };

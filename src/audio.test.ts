@@ -205,6 +205,84 @@ describe('readLatencyMs', () => {
   });
 });
 
+describe('scheduleDrums', () => {
+  const file = (sound: string) => `assets/audio/${sound}.ogg`;
+  const gain = 0.7 / 10 ** (9 / 20);
+
+  it('starts the decoded file of each sound at its time, 9 dB below the strings', async () => {
+    const { starts, sources } = stubAudioContext();
+    const audio = await loadedAudio();
+    audio.scheduleDrums(
+      [
+        { timeMs: 0, instrument: 'janggu', stroke: 'deong' },
+        { timeMs: 300, instrument: 'janggu', stroke: 'kung' },
+        { timeMs: 600, instrument: 'janggu', stroke: 'deok' },
+        { timeMs: 900, instrument: 'buk' },
+        { timeMs: 1200, instrument: 'jing' },
+      ],
+      20,
+    );
+
+    expect(starts.map(({ when, file }) => [when, file])).toEqual([
+      [20, file('kung')],
+      [20, file('deok')],
+      [20.3, file('kung')],
+      [20.6, file('deok')],
+      [20.9, file('buk')],
+      [21.2, file('jing')],
+    ]);
+    expect(sources).toHaveLength(6);
+    for (const start of starts) expect(start.gain).toBeCloseTo(gain, 10);
+
+    audio.pluck(2);
+    expect(starts.at(-1)!.gain).toBe(0.7);
+  });
+
+  it('stops every source that has not ended, once, and disconnects one that ends', async () => {
+    const { sources, gains } = stubAudioContext();
+    const cancel = (await loadedAudio()).scheduleDrums(
+      [
+        { timeMs: 0, instrument: 'buk' },
+        { timeMs: 300, instrument: 'jing' },
+      ],
+      20,
+    );
+    sources[0]!.onended!();
+    expect(sources[0]!.disconnect).toHaveBeenCalledOnce();
+    expect(gains[0]!.disconnect).toHaveBeenCalledOnce();
+
+    cancel();
+    cancel();
+    expect(sources[0]!.stop).not.toHaveBeenCalled();
+    expect(sources[1]!.stop.mock.calls).toEqual([[]]);
+  });
+
+  it('makes no source while the audio clock is not running', async () => {
+    const { sources } = stubAudioContext({ state: 'suspended' });
+    const audio = await loadedAudio();
+    expect(() => audio.scheduleDrums([{ timeMs: 0, instrument: 'buk' }], 0)()).not.toThrow();
+    expect(sources).toEqual([]);
+  });
+
+  it('does nothing, without throwing, when there is no AudioContext', () => {
+    vi.stubGlobal('AudioContext', undefined);
+    expect(() => createAudio().scheduleDrums([{ timeMs: 0, instrument: 'buk' }], 0)()).not.toThrow();
+  });
+
+  it.each(['kung', 'deok', 'buk', 'jing'])('loadAssets is false when %s.ogg cannot be fetched or decoded', async (sound) => {
+    const { fetch, decode } = stubAudioContext();
+    fetch.mockImplementation(async (url) => soundResponse(url, fileOf(url) === file(sound) ? 404 : 200));
+    expect(await createAudio().loadAssets()).toBe(false);
+
+    stubFetch();
+    decode.mockImplementation(async (data) => {
+      if (data === file(sound)) throw new Error('not audio');
+      return decodeFake(data);
+    });
+    expect(await createAudio().loadAssets()).toBe(false);
+  });
+});
+
 describe('createAudio without audio', () => {
   it('is unavailable and plucks silently when the AudioContext throws', () => {
     vi.stubGlobal(

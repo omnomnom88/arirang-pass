@@ -32,6 +32,20 @@ const BAR: readonly (readonly Sound[])[] = [
   [],
 ];
 
+const BAR_MS = THIRDS_PER_BAR * THIRD_MS;
+
+/** A recorded drum sound: one for each file. */
+export type DrumSound = 'kung' | 'deok' | 'buk' | 'jing';
+
+/** The recorded sounds a hit is made of: a deong is kung and deok played together. */
+export function drumSounds(hit: DrumHit): { timeMs: number; sound: DrumSound }[] {
+  const { timeMs } = hit;
+  let sounds: DrumSound[];
+  if (hit.instrument !== 'janggu') sounds = [hit.instrument];
+  else sounds = hit.stroke === 'deong' ? ['kung', 'deok'] : [hit.stroke];
+  return sounds.map((sound) => ({ timeMs, sound }));
+}
+
 /** The bars of drums heard alone before the song. */
 const LEAD_IN_BARS = 2;
 
@@ -41,10 +55,22 @@ const LEAD_IN_BARS = 2;
  * separate events.
  */
 export function drumHits(barIndex: number): DrumHit[] {
-  const barStartMs = barIndex * THIRDS_PER_BAR * THIRD_MS;
+  const barStartMs = barIndex * BAR_MS;
   return BAR.flatMap((sounds, step) =>
     sounds.map((sound) => ({ timeMs: barStartMs + step * THIRD_MS, ...sound })),
   );
+}
+
+/**
+ * The drum hits in [fromMs, toMs), in time order, of the pattern repeated from 0: a hit at toMs
+ * is left out.
+ */
+export function drumsBetween(fromMs: number, toMs: number): DrumHit[] {
+  const first = Math.max(0, Math.floor(fromMs / BAR_MS));
+  const bars = Math.max(0, Math.ceil(toMs / BAR_MS) - first);
+  return Array.from({ length: bars }, (_, bar) => drumHits(first + bar))
+    .flat()
+    .filter(({ timeMs }) => timeMs >= fromMs && timeMs < toMs);
 }
 
 /**

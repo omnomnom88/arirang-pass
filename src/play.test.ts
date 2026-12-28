@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { START_TIMEOUT_MS, createAudio, type Audio } from './audio';
+import { drumsBetween, leadInDrumHits, type DrumHit } from './drums';
 import { decodeFake, stubFetch } from './fake-sounds';
 import { setUpInstrument } from './instrument';
 import { setUpLoading } from './loading';
@@ -103,7 +104,17 @@ describe('the song', () => {
     const pending = new Map<number, () => void>();
     let ids = 0;
     const pluck = vi.fn();
+    // Every drum hit given to the audio output, at its audio-clock time in ms.
+    const drums: { at: number; hit: DrumHit; cancelled: boolean }[] = [];
+    const scheduleDrums = vi.fn((hits: readonly DrumHit[], startSeconds: number) => {
+      if (!running) return () => {};
+      const added = hits.map((hit) => ({ at: startSeconds * 1000 + hit.timeMs, hit, cancelled: false }));
+      drums.push(...added);
+      // What has sounded by then stays heard; the rest never does.
+      return () => added.forEach((drum) => (drum.cancelled ||= drum.at >= time + 5000 - 0.001));
+    });
     const audio: Audio = {
+      scheduleDrums,
       available: true,
       loadAssets: async () => true,
       unlock: () => {},
@@ -137,6 +148,16 @@ describe('the song', () => {
       box,
       pluck,
       pending,
+      play,
+      scheduleDrums,
+      /** Stops or restarts the audio clock. */
+      setRunning: (value: boolean) => void (running = value),
+      /** The drums that sound or will, as [ms after the last start, hit time in the pattern]. */
+      drums: () =>
+        drums
+          .filter((drum) => !drum.cancelled)
+          .map((drum) => [Math.round(drum.at - 5000 - started), drum.hit.timeMs] as const)
+          .sort((a, b) => a[0] - b[0]),
       arcs: () => arcs,
       async start() {
         button.click();
@@ -379,6 +400,122 @@ describe('the song', () => {
 
     await game.start();
     expect(strokes()).toBe(none);
+  });
+
+  /** What should be heard of the pattern's hits in [from, to), the first at `from` due at `at`. */
+  const heard = (from: number, to: number, at = from) =>
+    drumsBetween(from, to).map((hit) => [at + hit.timeMs - from, hit.timeMs] as const);
+
+  it('schedules the two lead-in bars and the whole song once, on the clock the notes follow', async () => {
+    const game = await setUp();
+    await game.start();
+    expect(game.drums()).toEqual(heard(0, 48_600));
+    expect(game.drums().slice(0, heard(0, 5400).length)).toEqual(leadInDrumHits().map((h) => [h.timeMs, h.timeMs]));
+    expect(game.drums().at(-1)![0]).toBeLessThan(48_600);
+
+    for (let t = 0; t <= 48_600; t += 700) game.at(t);
+    game.at(48_600);
+    expect(game.scheduleDrums).toHaveBeenCalledOnce();
+    // The last drums are left to ring out.
+    expect(game.drums()).toEqual(heard(0, 48_600));
+  });
+
+  it.each([
+    ['the lead-in', 1000],
+    ['the lead-in, on a hit', 900],
+    ['the song', 10_000],
+    ['the song, on a hit', 8100],
+  ])('silences the drums on a pause in %s, and resumes with one bar first', async (_, pausedAt) => {
+    const game = await setUp();
+    await game.start();
+    game.at(pausedAt);
+    escape();
+    // A hit due at the very moment of the pause is not played yet.
+    expect(game.drums()).toEqual(heard(0, pausedAt));
+
+    game.at(60_000);
+    expect(game.drums()).toEqual(heard(0, pausedAt));
+    escape();
+    const expected = [
+      ...heard(0, pausedAt),
+      ...heard(0, 2700, 60_000),
+      ...heard(pausedAt, 48_600, 62_700),
+    ];
+    expect(game.drums()).toEqual(expected);
+    game.at(62_700);
+    game.at(63_000);
+    expect(game.drums()).toEqual(expected);
+  });
+
+  it('keeps notes and drums aligned over repeated pauses and a late frame', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(5000);
+    escape();
+    game.at(6000);
+    escape();
+    game.at(9100); // 400 ms after the bar ended at 8700: the run is at 5400, where the song starts
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.arcs()[0]).toMatchObject({ y: 500, radius: BIG_RADIUS });
+    // The drums of bar 2 are due at that very moment.
+    expect(game.drums()).toContainEqual([9100, 5400]);
+
+    game.at(10_000); // the run is at 6300
+    escape();
+    game.at(20_000);
+    escape();
+    game.at(22_700); // the run is at 6300 again
+    expect(game.drums().filter(([at]) => at >= 20_000)).toEqual([
+      ...heard(0, 2700, 20_000),
+      ...heard(6300, 48_600, 22_700),
+    ]);
+    game.at(22_700 + 48_600 - 6300 - 1);
+    expect(document.body.dataset.state).toBe('playing');
+    game.at(22_700 + 48_600 - 6300);
+    expect(document.body.dataset.state).toBeUndefined();
+  });
+
+  it('silences the drums when disposed', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(1000);
+    game.play.dispose();
+    expect(game.drums()).toEqual(heard(0, 1000));
+  });
+
+  it('silences what still rings from the last run when Play is pressed again', async () => {
+    const game = await setUp();
+    const cancel = vi.fn();
+    game.scheduleDrums.mockImplementationOnce(() => cancel);
+    await game.start();
+    game.at(48_600);
+    expect(cancel).not.toHaveBeenCalled();
+    await game.start();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('drops the drums while the audio clock stands still and reschedules them when it runs', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(1000);
+    game.setRunning(false);
+    game.at(1000);
+    expect(game.drums()).toEqual(heard(0, 1000));
+    game.at(3000); // the song went on by the other clock
+    game.setRunning(true);
+    game.at(3000);
+    // The other clock stands still in this test, so the run is still at 1000.
+    expect(game.drums()).toEqual([...heard(0, 1000), ...heard(1000, 48_600, 3000)]);
+  });
+
+  it('schedules no drums in a silent run, through pause and resume', async () => {
+    const game = await setUp({ sound: false });
+    await game.start();
+    escape();
+    escape();
+    game.at(2700);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(game.scheduleDrums).not.toHaveBeenCalled();
   });
 
   it('runs the whole lead-in and song, stops, and starts afresh', async () => {
