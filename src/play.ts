@@ -53,20 +53,32 @@ export interface Play {
   dispose(): void;
 }
 
+/** The line under the score, for a result of `hits` of `total` notes. */
+function resultLine(hits: number, total: number): string {
+  if (hits === 0) return 'No notes this time, and that is fine. The pass waits for you.';
+  if (hits === total) return 'Every note. The mountain pass is whole.';
+  return 'Your hits painted this mountain pass.';
+}
+
 /**
- * A click on `button` runs the song, with or without sound, and brings the button back after it.
- * While the song runs, a Pause button stands in its place; it and Escape pause and resume.
+ * A click on `button` runs the song, with or without sound. While the song runs, a Pause button
+ * stands in its place; it and Escape pause and resume. After the song, the result takes the place
+ * of the painting and the strings, and its Play again button runs the song afresh.
  * `paint` redraws the painting for the notes hit: when a run starts and after each hit.
+ * `paintResult` draws the result's painting for all the notes hit in the run.
  */
 export function setUpPlay(
   button: HTMLButtonElement,
   getAudio: () => Audio,
   frames: Frames = browserFrames,
   paint: (hit: ReadonlySet<number>) => void = () => {},
+  paintResult: (hit: ReadonlySet<number>) => void = () => {},
 ): Play {
-  const subtitle = document.querySelector('.sub');
+  const subtitle = document.querySelector<HTMLElement>('.sub');
   const message = document.querySelector('.msg');
-  const startSubtitle = subtitle?.textContent ?? '';
+  const main = document.querySelector<HTMLElement>('main');
+  const result = document.querySelector<HTMLElement>('#result');
+  const againButton = result?.querySelector<HTMLButtonElement>('.again');
 
   const say = (element: Element | null, text: string) => {
     if (element) element.textContent = text;
@@ -92,6 +104,9 @@ export function setUpPlay(
     document.body.dataset.state = game.state;
     document.body.dataset.audio = String(game.audio);
     showScore(new Set());
+    if (result) result.hidden = true;
+    if (main) main.hidden = false;
+    if (subtitle) subtitle.hidden = false;
     button.hidden = true;
     say(subtitle, 'Pluck each big note at its bridge.');
     say(
@@ -102,14 +117,20 @@ export function setUpPlay(
     );
   }
 
-  function showStart(): void {
+  /** Shows the painting and the score in place of the game. */
+  function showResult(hit: ReadonlySet<number>): void {
     delete document.body.dataset.state;
     delete document.body.dataset.audio;
     delete document.body.dataset.hits;
     delete document.body.dataset.strokes;
-    button.hidden = false;
-    say(subtitle, startSubtitle);
-    say(message, 'The song is over. Press Play to play it again.');
+    const total = strokeSlots(hit).length;
+    if (main) main.hidden = true;
+    if (subtitle) subtitle.hidden = true;
+    say(result?.querySelector('.score') ?? null, `${hit.size} of ${total} notes`);
+    say(result?.querySelector('.result-line') ?? null, resultLine(hit.size, total));
+    paintResult(hit);
+    if (result) result.hidden = false;
+    againButton?.focus();
   }
 
   function startRun(audio: Audio, started: Game): void {
@@ -211,7 +232,7 @@ export function setUpPlay(
         const elapsed = elapsedMs();
         if (elapsed >= RUN_MS) {
           stopRun?.();
-          showStart();
+          showResult(run.hit);
           return;
         }
         for (const note of run.dueOrnaments(elapsed - LEAD_IN_MS, latencyMs())) {
@@ -272,6 +293,12 @@ export function setUpPlay(
     startRun(audio, game);
   }
   button.addEventListener('click', onClick);
+  againButton?.addEventListener('click', onClick);
+  // It has the focus when the result appears: a key still held must not restart the song.
+  const ignoreRepeat = (event: KeyboardEvent) => {
+    if (event.repeat) event.preventDefault();
+  };
+  againButton?.addEventListener('keydown', ignoreRepeat);
 
   return {
     pluck(string) {
@@ -280,6 +307,8 @@ export function setUpPlay(
     dispose() {
       disposed = true;
       button.removeEventListener('click', onClick);
+      againButton?.removeEventListener('click', onClick);
+      againButton?.removeEventListener('keydown', ignoreRepeat);
       stopRun?.();
     },
   };

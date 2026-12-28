@@ -26,6 +26,13 @@
         </div>
       </section>
     </main>
+    <!-- Takes the place of the painting and the strings when the song is over. -->
+    <section id="result" class="result" aria-label="Result" hidden>
+      <canvas id="result-painting" width="600" height="400" role="img" aria-label="An empty mountain pass, not yet painted"></canvas>
+      <p id="score" class="score"></p>
+      <p class="result-line"></p>
+      <button type="button" class="again" aria-describedby="score">Play again</button>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

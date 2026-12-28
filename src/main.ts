@@ -20,6 +20,10 @@ const paint = (hit: ReadonlySet<number>) => {
   if (canvas) drawPainting(canvas, mountainPass, hit, colors);
 };
 paint(new Set());
+const resultCanvas = document.querySelector<HTMLCanvasElement>('#result-painting');
+const paintResult = (hit: ReadonlySet<number>) => {
+  if (resultCanvas) drawPainting(resultCanvas, mountainPass, hit, colors);
+};
 void loadMountainPass().then((image) => (mountainPass = image));
 
 // One sound output for loading, the strings and Play. It stays suspended until a user gesture.
@@ -27,7 +31,7 @@ const audio = createAudio();
 const getAudio = () => audio;
 
 const button = document.querySelector<HTMLButtonElement>('.play');
-const play = button ? setUpPlay(button, getAudio, undefined, paint) : undefined;
+const play = button ? setUpPlay(button, getAudio, undefined, paint, paintResult) : undefined;
 if (button) void setUpLoading(button, audio, loadMountainPass);
 
 // While the song runs, Play judges the plucks.
