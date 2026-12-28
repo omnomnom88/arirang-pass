@@ -116,7 +116,13 @@ export function setUpPlay(
   function startRun(audio: Audio, started: Game): void {
     let game = started;
     const run = createRun();
-    const startClock = () => createRunClock(game.audio, () => audio.clockMs(), () => frames.now());
+    // A run clock that also tells the audio-clock time of its last reading (null: none), so drums
+    // are scheduled from the very sample the song's position comes from.
+    const startClock = () => {
+      let sample: number | null = null;
+      const read = createRunClock(game.audio, () => (sample = audio.clockMs()), () => frames.now());
+      return Object.assign(read, { audioAt: () => sample });
+    };
     // The run's time is what had gone by when the clock was last started, plus the clock.
     let before = 0;
     let clock = startClock();
@@ -140,20 +146,18 @@ export function setUpPlay(
 
     /**
      * Schedules all the drums still to come, on the audio clock the song follows: what is left of
-     * a resume bar (bar 0's pattern), then the run's from the position reached.
+     * a resume bar (bar 0's pattern), then the run's from the position reached. `read` is what the
+     * clock in use (the bar's while resuming) showed at the audio-clock time `now`.
      */
-    function scheduleRunDrums(now: number): () => void {
+    function scheduleRunDrums(now: number, read: number): () => void {
       let barLeft = 0;
-      let position: number;
+      let position = before + read;
       let stopBar: (() => void) | undefined;
       if (game.state === 'resuming') {
-        const spent = barClock();
-        barLeft = RESUME_BAR_MS - spent;
+        barLeft = RESUME_BAR_MS - read;
         position = game.songMs! + LEAD_IN_MS;
-        const hits = drumsBetween(spent - ROUNDING_MS, RESUME_BAR_MS);
-        stopBar = audio.scheduleDrums(hits, (now - spent) / 1000);
-      } else {
-        position = elapsedMs();
+        const hits = drumsBetween(read - ROUNDING_MS, RESUME_BAR_MS);
+        stopBar = audio.scheduleDrums(hits, (now - read) / 1000);
       }
       const hits = drumsBetween(position - ROUNDING_MS, RUN_MS);
       const stopRest = audio.scheduleDrums(hits, (now + barLeft - position) / 1000);
@@ -164,13 +168,29 @@ export function setUpPlay(
     }
 
     /**
+     * Schedules the drums of a clock just started, a run's or a resume bar's, from its first
+     * sample: however far the audio clock has gone since, the opening hits are not left out.
+     */
+    function startDrums(started: ReturnType<typeof startClock>): void {
+      const at = started.audioAt();
+      if (at !== null) stopDrums = scheduleRunDrums(at, 0);
+    }
+
+    /**
      * Keeps the drums with the song: none while it is paused or the audio clock stands still (the
-     * song then goes on by the other clock), else scheduled once.
+     * song then goes on by the other clock), else scheduled once. After a standstill, only those
+     * from the position reached.
      */
     function syncDrums(): void {
-      const now = game.audio ? audio.clockMs() : null;
-      if (now === null || game.state === 'paused') cancelDrums();
-      else stopDrums ??= scheduleRunDrums(now);
+      if (!game.audio || game.state === 'paused' || audio.clockMs() === null) {
+        cancelDrums();
+        return;
+      }
+      if (stopDrums) return;
+      const current = game.state === 'resuming' ? barClock : clock;
+      const read = current();
+      const at = current.audioAt();
+      if (at !== null) stopDrums = scheduleRunDrums(at, read);
     }
 
     /** Shows a change between playing, paused and resuming. */
@@ -193,7 +213,7 @@ export function setUpPlay(
         game = resume(game);
         barClock = startClock();
         barCounted = 0;
-        syncDrums();
+        startDrums(barClock);
         showState('One bar, then the song carries on…');
       }
     }
@@ -214,10 +234,14 @@ export function setUpPlay(
         game = tick(game, spent - barCounted);
         barCounted = spent;
         if (game.state === 'playing') {
-          // With sound the drums went on when the bar ended, however late this frame is.
-          const late = game.audio ? spent - RESUME_BAR_MS : 0;
-          before = game.songMs! + LEAD_IN_MS + late;
+          const spentAt = barClock.audioAt();
           clock = startClock();
+          // With sound the drums went on when the bar ended, however late this frame is, and
+          // the audio clock may have moved between the two clocks' samples.
+          const at = clock.audioAt();
+          const between = spentAt === null || at === null ? 0 : at - spentAt;
+          const late = game.audio ? spent - RESUME_BAR_MS + between : 0;
+          before = game.songMs! + LEAD_IN_MS + late;
           showState('Back in the song.');
         }
       }
@@ -270,6 +294,7 @@ export function setUpPlay(
       pluckInRun = stopRun = undefined;
     };
 
+    startDrums(clock);
     update();
   }
 

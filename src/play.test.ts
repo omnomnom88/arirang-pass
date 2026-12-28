@@ -101,6 +101,7 @@ describe('the song', () => {
 
     let time = 1000; // both clocks
     let running = false;
+    let drift = 0; // how far the audio clock moves on after each reading
     const pending = new Map<number, () => void>();
     let ids = 0;
     const pluck = vi.fn();
@@ -121,7 +122,12 @@ describe('the song', () => {
       start: async () => (running = sound),
       pluck,
       // A silent context is there, but suspended: its clock does not run.
-      clockMs: () => (running ? time + 5000 : null),
+      clockMs: () => {
+        if (!running) return null;
+        const now = time + 5000;
+        time += drift;
+        return now;
+      },
       latencyMs: () => latency,
     };
     const frames = {
@@ -152,6 +158,8 @@ describe('the song', () => {
       scheduleDrums,
       /** Stops or restarts the audio clock. */
       setRunning: (value: boolean) => void (running = value),
+      /** Makes the audio clock move on by `ms` after each reading, as a real one does meanwhile. */
+      setDrift: (ms: number) => void (drift = ms),
       /** The drums that sound or will, as [ms after the last start, hit time in the pattern]. */
       drums: () =>
         drums
@@ -160,9 +168,9 @@ describe('the song', () => {
           .sort((a, b) => a[0] - b[0]),
       arcs: () => arcs,
       async start() {
+        started = time; // the clock's first sample, the run's origin
         button.click();
         await settle();
-        started = time;
       },
       /** Moves the clocks to `elapsed` ms after Play started and runs a frame. */
       at(elapsed: number) {
@@ -473,6 +481,37 @@ describe('the song', () => {
     expect(document.body.dataset.state).toBe('playing');
     game.at(22_700 + 48_600 - 6300);
     expect(document.body.dataset.state).toBeUndefined();
+  });
+
+  it('keeps the opening hits, on the notes clock, when the audio clock moves during Play', async () => {
+    const game = await setUp();
+    game.setDrift(3);
+    await game.start();
+    game.setDrift(0);
+    expect(game.drums()).toEqual(heard(0, 48_600));
+    expect(game.drums().filter(([at]) => at === 0)).toHaveLength(3); // deong, buk and jing
+    game.at(due(0));
+    expect(game.arcs()[0]).toMatchObject({ y: 500, radius: BIG_RADIUS });
+    expect(game.drums()).toEqual(heard(0, 48_600));
+  });
+
+  it('keeps the resume bar whole, and the song on it, when the audio clock moves meanwhile', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(5000);
+    escape();
+    game.at(6000);
+    game.setDrift(3);
+    escape();
+    const expected = [...heard(0, 5000), ...heard(0, 2700, 6000), ...heard(5000, 48_600, 8700)];
+    expect(game.drums()).toEqual(expected);
+
+    game.at(9100); // the bar ended at 8700, so the song starts now
+    game.setDrift(0);
+    expect(document.body.dataset.state).toBe('playing');
+    game.at(9100);
+    expect(game.arcs()[0]).toMatchObject({ y: 500, radius: BIG_RADIUS });
+    expect(game.drums()).toEqual(expected);
   });
 
   it('silences the drums when disposed', async () => {
