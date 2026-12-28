@@ -211,3 +211,28 @@ assets:
   candidate_id: a8925d12-0314-4912-a982-acfef5edbdf4
   request_id: 4170dbdc-0a92-4766-bed9-188e91f06bfb
   request_version: 1
+- path: assets/audio/string-b4.ogg
+  purpose: Plays when the B4 string (key K) is plucked.
+  kind: audio
+  audio_kind: sfx
+  format: ogg
+  duration_s: 3.0
+  loop: false
+  sample_rate: 48000
+  channels: 2
+  peak_dbfs: -3.1
+  lufs: -18.9
+  generator: synthesized
+  master: assets/audio/string-b4.wav
+  program: assets/audio/src/string-b4.py
+  seed: 1
+  orchestrator_model: claude-sonnet-5.5
+  prompt: Gayageum string pluck at 493.88 Hz, 3 s, natural decay, no vibrato, dry,
+    single pluck.
+  source_model: flowfactory-synthesized-audio
+  generation_version: flowfactory-audio-1
+  approval_state: approved
+  approved_by: Autopilot (AI)
+  candidate_id: d6088147-9e22-416b-88df-c4d14b8e05d8
+  request_id: cacc3133-21e5-4301-b867-a2ae7e823d31
+  request_version: 1
