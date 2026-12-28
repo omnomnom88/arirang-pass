@@ -2,21 +2,32 @@ import { createAudio } from './audio';
 import { loadMountainPass } from './images';
 import { setUpInstrument } from './instrument';
 import { setUpLoading } from './loading';
-import { drawEmptyPass } from './painting';
+import { drawPainting } from './painting';
 import { setUpPlay } from './play';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#painting');
-if (canvas) {
-  const border = getComputedStyle(document.documentElement).getPropertyValue('--border').trim();
-  drawEmptyPass(canvas, border || '#a9b3ab');
-}
+const styles = getComputedStyle(document.documentElement);
+const color = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
+const colors = {
+  outline: color('--border', '#a9b3ab'),
+  paper: color('--bg', '#dde3dc'),
+  stroke: color('--surface', '#eaeee8'),
+};
+
+// Null until the file has loaded, and for good if it fails. Play waits for it (see setUpLoading).
+let mountainPass: HTMLImageElement | null = null;
+const paint = (hit: ReadonlySet<number>) => {
+  if (canvas) drawPainting(canvas, mountainPass, hit, colors);
+};
+paint(new Set());
+void loadMountainPass().then((image) => (mountainPass = image));
 
 // One sound output for loading, the strings and Play. It stays suspended until a user gesture.
 const audio = createAudio();
 const getAudio = () => audio;
 
 const button = document.querySelector<HTMLButtonElement>('.play');
-const play = button ? setUpPlay(button, getAudio) : undefined;
+const play = button ? setUpPlay(button, getAudio, undefined, paint) : undefined;
 if (button) void setUpLoading(button, audio, loadMountainPass);
 
 // While the song runs, Play judges the plucks.
