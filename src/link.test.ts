@@ -10,6 +10,22 @@ describe('parseLink', () => {
     expect(parseLink(search)).toEqual({});
   });
 
+  it('reads a link to a frozen moment', () => {
+    expect(parseLink('?at=12.5&freeze=1')).toStrictEqual({ at: 12.5, freeze: true });
+  });
+
+  it.each(['?at=12.5', '?freeze=1', '?at=12.5&freeze=0'])('does not freeze with "%s"', (search) => {
+    expect(parseLink(search)).toEqual({});
+  });
+
+  it.each([
+    ['-3', 0],
+    ['999', 43.2],
+    ['abc', 0],
+  ])('keeps at=%s within the song: %f', (param, at) => {
+    expect(parseLink(`?at=${param}&freeze=1`)).toEqual({ at, freeze: true });
+  });
+
   it.each([
     ['&hits=99', 32],
     ['&hits=-1', 0],
