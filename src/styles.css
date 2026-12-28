@@ -226,9 +226,25 @@ main {
   }
 }
 
+/* Reduced motion: the same swing, a third as wide. */
+@keyframes swing-small {
+  0% {
+    transform: translateX(-2px);
+  }
+  30% {
+    transform: translateX(1.5px);
+  }
+  60% {
+    transform: translateX(-1px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .s.on.swing .line {
-    animation: none;
+    animation-name: swing-small;
   }
 }
 

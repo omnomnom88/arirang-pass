@@ -134,26 +134,41 @@ it.each([
   if (width >= 800) expect(strings).toEqual(before);
 }, 60_000);
 
-it('lights the key of a plucked string, and swings its line only without reduced motion', async () => {
+it('lights the key of a plucked string, and swings its line less with reduced motion', async () => {
   const page = await openPage(1280, 720);
   // Plucks and reads in the same task, long before the 450 ms end.
   const pluck = () =>
     page.evaluate(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }));
       const string = document.querySelectorAll('.strings button')[1]!;
-      return {
-        on: string.classList.contains('on'),
-        keyBackground: getComputedStyle(string.querySelector('.key')!).backgroundColor,
-        animation: getComputedStyle(string.querySelector('.line')!).animationName,
-      };
+      const line = string.querySelector('.line')!;
+      const on = string.classList.contains('on');
+      const swing = string.classList.contains('swing');
+      const keyBackground = getComputedStyle(string.querySelector('.key')!).backgroundColor;
+      const animation = getComputedStyle(line).animationName;
+      // Steps through the swing to find how far the line gets from rest.
+      let peak = 0;
+      for (const running of line.getAnimations()) {
+        running.pause();
+        const end = Number(running.effect!.getComputedTiming().duration);
+        for (let time = 0; time <= end; time += 5) {
+          running.currentTime = time;
+          peak = Math.max(peak, Math.abs(new DOMMatrix(getComputedStyle(line).transform).m41));
+        }
+      }
+      return { on, swing, keyBackground, animation, peak };
     });
   const indigo = 'rgb(42, 58, 120)'; // #2a3a78
+  const lit = { on: true, swing: true, keyBackground: indigo };
 
-  expect(await pluck()).toEqual({ on: true, keyBackground: indigo, animation: 'swing' });
+  expect(await pluck()).toEqual({ ...lit, animation: 'swing', peak: 6 });
   await page.waitForFunction(() => !document.querySelector('.on'));
   const restingKey = page.locator('.strings button .key').nth(1);
   expect(await restingKey.evaluate((key) => getComputedStyle(key).backgroundColor)).not.toBe(indigo);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await pluck()).toEqual({ on: true, keyBackground: indigo, animation: 'none' });
+  const reduced = await pluck();
+  expect(reduced).toMatchObject({ ...lit, animation: 'swing-small' });
+  expect(reduced.peak).toBeGreaterThan(0);
+  expect(reduced.peak).toBeLessThanOrEqual(2);
 }, 60_000);
