@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { START_TIMEOUT_MS, type Audio } from './audio';
+import { START_TIMEOUT_MS, createAudio, type Audio } from './audio';
 import { setUpInstrument } from './instrument';
 import { BIG_RADIUS, SMALL_RADIUS } from './notes';
 import { setUpPlay } from './play';
@@ -11,8 +11,11 @@ import { NOTES } from './song';
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 const NOTE = 'Sound will turn on when you press Play';
 
-/** Loads the page and its script with an AudioContext whose resume() answers as given. */
-async function openPage(resumeResult: () => Promise<void>) {
+/**
+ * Loads the page and sets it up, as main.ts does, with an AudioContext whose resume() answers as
+ * given. The song loop and the listeners are removed when the test finishes.
+ */
+function openPage(resumeResult: () => Promise<void>) {
   const resume = vi.fn(resumeResult);
   vi.stubGlobal(
     'AudioContext',
@@ -23,8 +26,14 @@ async function openPage(resumeResult: () => Promise<void>) {
   );
   const page = new DOMParser().parseFromString(html, 'text/html');
   document.body.innerHTML = page.body.innerHTML;
-  await import('./main');
-  return { resume, play: document.querySelector<HTMLButtonElement>('.play')! };
+
+  let audio: Audio | undefined;
+  const getAudio = () => (audio ??= createAudio());
+  const button = document.querySelector<HTMLButtonElement>('.play')!;
+  const play = setUpPlay(button, getAudio);
+  onTestFinished(play.dispose);
+  onTestFinished(setUpInstrument(document.querySelector<HTMLElement>('#strings')!, getAudio, play.pluck));
+  return { resume, play: button };
 }
 
 /** Collects uncaught errors and rejections until the test ends. */
@@ -260,16 +269,14 @@ describe('Play', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    vi.resetModules();
     delete document.body.dataset.state;
     delete document.body.dataset.audio;
   });
 
   it('starts playing with sound and removes the sound note once resume resolves', async () => {
-    const { resume, play } = await openPage(() => Promise.resolve());
+    const { resume, play } = openPage(() => Promise.resolve());
     expect(state().state).toBeUndefined();
     expect(document.body.textContent).toContain(NOTE);
 
@@ -286,7 +293,7 @@ describe('Play', () => {
   it('plays silently, with no uncaught error, when resume rejects', async () => {
     const errors = watchErrors();
     const consoleError = vi.spyOn(console, 'error');
-    const { play } = await openPage(() => Promise.reject(new Error('not allowed')));
+    const { play } = openPage(() => Promise.reject(new Error('not allowed')));
 
     play.click();
     await settle();
@@ -299,7 +306,9 @@ describe('Play', () => {
 
   it('plays silently when resume never answers', async () => {
     vi.useFakeTimers();
-    const { play } = await openPage(() => new Promise(() => {}));
+    // Registered before the page's cleanup, so it runs after it: the fake frame is cancelled first.
+    onTestFinished(() => void vi.useRealTimers());
+    const { play } = openPage(() => new Promise(() => {}));
 
     play.click();
     await vi.advanceTimersByTimeAsync(START_TIMEOUT_MS);
@@ -308,7 +317,7 @@ describe('Play', () => {
   });
 
   it('calls resume once when Play is clicked again, during and after the start', async () => {
-    const { resume, play } = await openPage(() => Promise.resolve());
+    const { resume, play } = openPage(() => Promise.resolve());
 
     play.click();
     play.click();

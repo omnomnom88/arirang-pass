@@ -113,6 +113,9 @@ it.each([
   );
   // Within a frame of the line, well inside the big note.
   expect(ink).toEqual([27, 29, 31, 255]);
+  // The app as built hands the pluck to the running song, which scores it.
+  await page.keyboard.press('s');
+  expect(await page.evaluate(() => document.body.dataset.hits)).toBe('1');
 
   // The canvas stays within the strings' panel, clear of the painting and Play's bar.
   expect(canvas.x).toBeGreaterThanOrEqual(strings.x);
