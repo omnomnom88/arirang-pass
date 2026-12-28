@@ -29,10 +29,15 @@ describe('title page', () => {
   const playButtons = () =>
     [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Play');
 
-  it('shows the title, one Play button and one canvas', () => {
+  /** The elements that are not in a hidden part of the page, such as the result. */
+  const shown = (selector: string) =>
+    [...document.querySelectorAll(selector)].filter((element) => !element.closest('[hidden]'));
+
+  it('shows the title, one Play button and one canvas, and no result', () => {
     expect(title()).toBe('아리랑 · Arirang');
     expect(playButtons()).toHaveLength(1);
-    expect(document.querySelectorAll('canvas')).toHaveLength(1);
+    expect(shown('canvas')).toHaveLength(1);
+    expect(document.querySelector<HTMLElement>('#result')!.hidden).toBe(true);
   });
 
   it('shows six labelled strings with bridges, in order, once loaded', async () => {
@@ -41,7 +46,7 @@ describe('title page', () => {
     expect(strings.map((s) => s.querySelector('.key')?.textContent)).toEqual(['S', 'D', 'F', 'J', 'K', 'L']);
     expect(strings.every((s) => s.querySelectorAll('.bridge').length === 1)).toBe(true);
     expect(playButtons()).toHaveLength(1);
-    expect(document.querySelectorAll('button')).toHaveLength(7);
+    expect(shown('button')).toHaveLength(7);
   });
 
   it('has no pause control on the start screen, and Escape does nothing there', async () => {

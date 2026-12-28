@@ -134,6 +134,48 @@ it.each([
   if (width >= 800) expect(strings).toEqual(before);
 }, 60_000);
 
+it.each([
+  [1280, 720],
+  [390, 844],
+])('shows the result alone, without overlap or scrolling sideways, at %i×%i', async (width, height) => {
+  const page = await openPage(width, height);
+  // A silent run on a clock the test controls, so the whole song takes no time.
+  await page.clock.install({ time: 0 });
+  await page.addInitScript(() => {
+    window.AudioContext.prototype.resume = () => Promise.reject(new Error('not allowed'));
+  });
+  await page.reload();
+  await loaded(page);
+  await page.clock.pauseAt(1000);
+  const panel = await boxOf(page, '.paint canvas');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.locator('canvas.notes').waitFor();
+  await page.clock.fastForward(50_000);
+  await page.clock.runFor(100);
+  await page.locator('#result').waitFor();
+
+  for (const selector of ['.paint', '.strings', '.play', '.pause', '.msg', '.sub']) {
+    expect(await page.locator(selector).isVisible(), selector).toBe(false);
+  }
+  const painting = await boxOf(page, '#result canvas');
+  const score = await boxOf(page, '#result .score');
+  const line = await boxOf(page, '#result .result-line');
+  const again = await boxOf(page, '#result .again');
+  // Large: wider than the painting during the song, or nearly all of a phone.
+  expect(painting.width).toBeGreaterThan(width >= 800 ? panel.width : width * 0.8);
+  expect(painting.y + painting.height).toBeLessThanOrEqual(score.y);
+  expect(score.y + score.height).toBeLessThanOrEqual(line.y);
+  expect(line.y + line.height).toBeLessThanOrEqual(again.y);
+  expect(again.y + again.height).toBeLessThanOrEqual(height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(height);
+
+  await page.getByRole('button', { name: 'Play again' }).click();
+  await page.locator('body[data-state="playing"]').waitFor();
+  expect(await page.locator('#result').isVisible()).toBe(false);
+  expect(await page.locator('.strings').isVisible()).toBe(true);
+}, 60_000);
+
 it('lights the key of a plucked string, and swings its line less with reduced motion', async () => {
   const page = await openPage(1280, 720);
   // Plucks and reads in the same task, long before the 450 ms end.

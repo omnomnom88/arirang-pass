@@ -128,7 +128,9 @@ describe('the song', () => {
     };
 
     const button = document.querySelector<HTMLButtonElement>('.play')!;
-    const play = setUpPlay(button, () => audio, frames);
+    const paint = vi.fn<(hit: ReadonlySet<number>) => void>();
+    const paintResult = vi.fn<(hit: ReadonlySet<number>) => void>();
+    const play = setUpPlay(button, () => audio, frames, paint, paintResult);
     const box = document.querySelector<HTMLElement>('#strings')!;
     onTestFinished(setUpInstrument(box, () => audio, play.pluck));
     onTestFinished(play.dispose);
@@ -143,6 +145,8 @@ describe('the song', () => {
     return {
       button,
       box,
+      paint,
+      paintResult,
       pluck,
       pending,
       scheduleDrums,
@@ -151,8 +155,8 @@ describe('the song', () => {
       /** The audio clock at `elapsed` ms after Play started. */
       audioMs: (elapsed: number) => started + elapsed + 5000,
       arcs: () => arcs,
-      async start() {
-        button.click();
+      async start(by: HTMLElement = button) {
+        by.click();
         await settle();
         started = time;
       },
@@ -474,14 +478,14 @@ describe('the song', () => {
     game.at(48_600);
     expect(game.pending.size).toBe(0);
     expect(document.body.dataset.state).toBeUndefined();
-    expect(game.button.hidden).toBe(false);
+    expect(result().hidden).toBe(false);
     expect(document.querySelector('.notes')).toBeNull();
     expect(game.pluck).not.toHaveBeenCalled();
-    game.press('s'); // trying the strings again
+    game.press('s'); // no run: the string just sounds
     expect(game.pluck.mock.calls).toEqual([[0]]);
 
-    await game.start();
-    game.button.click();
+    await game.start(again());
+    again().click();
     await settle();
     expect(game.hits()).toBe('0');
     expect(game.pending.size).toBe(1);
@@ -494,6 +498,111 @@ describe('the song', () => {
     game.press('s'); // NOTES[2], on string 1
     expect(game.pluck.mock.calls).toEqual([[0, { vibrato: false }]]);
     expect(game.hits()).toBe('1');
+  });
+
+  const result = () => document.querySelector<HTMLElement>('#result')!;
+  const again = () => result().querySelector<HTMLButtonElement>('button')!;
+  const score = () => result().querySelector('.score')!.textContent;
+  const hidden = (selector: string) => document.querySelector(selector)!.closest('[hidden]') !== null;
+  const BIG = NOTES.flatMap((note, index) => (note.size === 'big' ? [{ ...note, index }] : []));
+
+  /** Plays a run to its end, hitting the big notes numbered in `hits` (0 to 31). */
+  async function finishRun(game: Awaited<ReturnType<typeof setUp>>, hits: number[]) {
+    await game.start();
+    for (const n of hits) {
+      game.at(due(BIG[n]!.timeMs));
+      game.press('sdfjkl'[BIG[n]!.string - 1]!);
+    }
+    game.at(RUN_MS);
+  }
+
+  const all = BIG.map((_, n) => n);
+
+  it('shows the result in place of the game after a run with 28 hits', async () => {
+    const game = await setUp();
+    expect(result().hidden).toBe(true);
+    await finishRun(game, all.filter((n) => ![0, 7, 20, 31].includes(n)));
+
+    expect(result().hidden).toBe(false);
+    expect(score()).toBe('28 of 32 notes');
+    for (const selector of ['#strings', '.play', '.paint', '.msg', '.sub']) {
+      expect(hidden(selector), selector).toBe(true);
+    }
+    expect(document.querySelector('.pause')).toBeNull();
+    expect(result().querySelectorAll('button')).toHaveLength(1);
+    expect(again().textContent).toBe('Play again');
+    expect(document.activeElement).toBe(again());
+  });
+
+  it('shows 0 of 32 notes, with no error, after a run with no plucks', async () => {
+    const errors = watchErrors();
+    const consoleError = vi.spyOn(console, 'error');
+    const game = await setUp();
+    await game.start();
+    for (let t = 0; t <= RUN_MS; t += 300) game.at(t);
+
+    expect(result().hidden).toBe(false);
+    expect(score()).toBe('0 of 32 notes');
+    expect(game.paintResult.mock.calls).toEqual([[new Set()]]);
+    expect(errors).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nonconsecutive', [1, 4, 17, 30]],
+    ['no', []],
+    ['all 32', all],
+  ])('paints the result for the final hit set: %s hits', async (_, hits) => {
+    const game = await setUp();
+    await finishRun(game, hits);
+
+    expect(game.paintResult.mock.calls).toEqual([[new Set(hits.map((n) => BIG[n]!.index))]]);
+    expect(score()).toBe(`${hits.length} of 32 notes`);
+  });
+
+  it('starts a fresh run from Play again', async () => {
+    const game = await setUp();
+    await finishRun(game, [0, 2]);
+    game.paint.mockClear();
+    game.scheduleDrums.mockClear();
+
+    again().click();
+    await settle();
+
+    expect(result().hidden).toBe(true);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(document.body.dataset.hits).toBe('0');
+    expect(document.body.dataset.strokes).toBe('0'.repeat(32));
+    expect(game.paint.mock.calls).toEqual([[new Set()]]);
+    expect(game.scheduleDrums).toHaveBeenCalledOnce();
+    expect(game.pending.size).toBe(1);
+    for (const selector of ['#strings', '.paint', '.msg', '.sub', '.pause']) {
+      expect(hidden(selector), selector).toBe(false);
+    }
+    expect(game.button.hidden).toBe(true);
+    expect(document.querySelector('.sub')!.textContent).toBe('Pluck each big note at its bridge.');
+  });
+
+  it('ignores a held Enter on Play again', async () => {
+    const game = await setUp();
+    await finishRun(game, []);
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+    again().dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+  });
+
+  it('shows no result while a run is paused, however long', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(20_000);
+    escape();
+    game.at(21_000);
+    expect(result().hidden).toBe(true);
+    expect(document.body.dataset.state).toBe('paused');
+    game.at(RUN_MS + 60_000);
+    expect(result().hidden).toBe(true);
+    expect(document.body.dataset.state).toBe('paused');
+    expect(game.paintResult).not.toHaveBeenCalled();
   });
 });
 
