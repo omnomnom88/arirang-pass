@@ -273,3 +273,29 @@ main {
   outline: 2px solid var(--fg);
   outline-offset: 3px;
 }
+
+/* Small and in ink, in Play's place under the strings while the song runs. */
+.pause {
+  min-width: 112px;
+  min-height: 44px;
+  padding: 8px 20px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 2px solid var(--fg);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pause:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* The resume bar is running: there is nothing to press. */
+[data-state='resuming'] .pause {
+  opacity: 0.55;
+  cursor: default;
+}

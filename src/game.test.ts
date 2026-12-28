@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEAD_IN_MS, RUN_MS, START, createRun, createRunClock, startPlaying } from './game';
+import { LEAD_IN_MS, RUN_MS, START, createRun, createRunClock, pause, resume, startPlaying, tick } from './game';
 import { NOTES, type SmallNote } from './song';
 
 const bigNotes = NOTES.filter((note) => note.size === 'big');
@@ -102,6 +102,69 @@ describe('the run clock', () => {
     expect(elapsed()).toBe(2500);
     audio += 100;
     expect(elapsed()).toBe(2600);
+  });
+});
+
+describe('pause and resume', () => {
+  const playing = startPlaying(START, true);
+  const paused = pause(playing, 5000);
+  const resuming = resume(paused);
+
+  it.each([true, false])('pauses a playing game where it is (sound: %s)', (audio) => {
+    expect(pause(startPlaying(START, audio), 5000)).toEqual({ state: 'paused', audio, songMs: 5000 });
+  });
+
+  it('does not pause a game that has not started or is already paused', () => {
+    expect(pause(START, 5000)).toBe(START);
+    expect(pause(paused, 9000)).toBe(paused);
+    expect(pause(resuming, 9000)).toBe(resuming);
+  });
+
+  it.each([true, false])('resumes into a bar of 2700 ms (sound: %s)', (audio) => {
+    expect(resume(pause(startPlaying(START, audio), 5000))).toEqual({
+      state: 'resuming',
+      audio,
+      songMs: 5000,
+      resumeBarMs: 2700,
+    });
+  });
+
+  it('does not resume a game that is not paused, or restart the bar', () => {
+    const partly = tick(resuming, 1000);
+    expect(resume(partly)).toBe(partly);
+    expect(partly.resumeBarMs).toBe(1700);
+    expect(resume(START)).toBe(START);
+    expect(resume(playing)).toBe(playing);
+  });
+
+  it('holds the song while paused', () => {
+    expect(tick(paused, 60_000)).toEqual({ state: 'paused', audio: true, songMs: 5000 });
+  });
+
+  it('plays on from the same place after one tick of a bar', () => {
+    expect(tick(resuming, 2700)).toEqual({ state: 'playing', audio: true, songMs: 5000 });
+  });
+
+  it('plays on from the same place after smaller ticks that add up to a bar', () => {
+    let game = resuming;
+    for (let i = 0; i < 26; i++) {
+      game = tick(game, 100);
+      expect(game).toMatchObject({ state: 'resuming', songMs: 5000, resumeBarMs: 2600 - i * 100 });
+    }
+    game = tick(game, 99);
+    expect(game).toMatchObject({ state: 'resuming', songMs: 5000, resumeBarMs: 1 });
+    game = tick(game, 1);
+    expect(game).toEqual({ state: 'playing', audio: true, songMs: 5000 });
+    expect(tick(game, 20)).toEqual({ state: 'playing', audio: true, songMs: 5020 });
+  });
+
+  it('skips nothing when a tick runs past the end of the bar', () => {
+    expect(tick(resuming, 10_000).songMs).toBe(5000);
+  });
+
+  it('is not started afresh by Play', () => {
+    expect(startPlaying(paused, false)).toBe(paused);
+    expect(startPlaying(resuming, false)).toBe(resuming);
   });
 });
 

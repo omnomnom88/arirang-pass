@@ -1,6 +1,17 @@
-/** The Play button: turns sound on, runs the song and judges the plucks made during it. */
+/** The Play button: turns sound on, runs the song, pauses it and judges the plucks made during it. */
 import type { Audio, StringIndex } from './audio';
-import { LEAD_IN_MS, RUN_MS, START, createRun, createRunClock, startPlaying, type Game } from './game';
+import {
+  LEAD_IN_MS,
+  RUN_MS,
+  START,
+  createRun,
+  createRunClock,
+  pause,
+  resume,
+  startPlaying,
+  tick,
+  type Game,
+} from './game';
 import { fallingNotes } from './notes';
 import { STRING_PITCHES, type StringNumber } from './song';
 import { createStage } from './stage';
@@ -21,15 +32,19 @@ const browserFrames: Frames = {
 
 export interface Play {
   /**
-   * A string was plucked. While the song runs, this judges and sounds it and returns true;
-   * otherwise it returns false and the pluck is the caller's to sound.
+   * A string was plucked. While the song plays, this judges and sounds it and returns true;
+   * otherwise, also while paused or resuming, it returns false and the pluck is the caller's to
+   * sound.
    */
   pluck(string: StringIndex): boolean;
-  /** Stops a run and removes the button's listener. */
+  /** Stops a run and removes the listeners. */
   dispose(): void;
 }
 
-/** A click on `button` runs the song, with or without sound, and brings the button back after it. */
+/**
+ * A click on `button` runs the song, with or without sound, and brings the button back after it.
+ * While the song runs, a Pause button stands in its place; it and Escape pause and resume.
+ */
 export function setUpPlay(
   button: HTMLButtonElement,
   getAudio: () => Audio,
@@ -45,7 +60,7 @@ export function setUpPlay(
 
   let starting = false;
   let disposed = false;
-  let pluckInRun: ((string: StringIndex) => void) | undefined;
+  let pluckInRun: ((string: StringIndex) => boolean) | undefined;
   let stopRun: (() => void) | undefined;
 
   /** Shows the playing state in place of the Play button and its sound note. */
@@ -72,33 +87,93 @@ export function setUpPlay(
     say(message, 'The song is over. Press Play to play it again.');
   }
 
-  function startRun(audio: Audio, game: Game): void {
+  function startRun(audio: Audio, started: Game): void {
+    let game = started;
     const run = createRun();
-    const elapsedMs = createRunClock(game.audio, () => audio.clockMs(), () => frames.now());
-    const songMs = () => elapsedMs() - LEAD_IN_MS;
+    const startClock = () => createRunClock(game.audio, () => audio.clockMs(), () => frames.now());
+    // The run's time is what had gone by when the clock was last started, plus the clock.
+    let before = 0;
+    let clock = startClock();
+    const elapsedMs = () => before + clock();
+    // The resume bar has a clock of its own, so the song's position stands still meanwhile.
+    let barClock = clock;
+    let barCounted = 0;
+    const songMs = () => (game.state === 'playing' ? elapsedMs() - LEAD_IN_MS : game.songMs!);
     // Only sound that is heard is late.
     const latencyMs = () => (audio.clockMs() === null ? 0 : audio.latencyMs());
     const box = document.querySelector<HTMLElement>('#strings');
     const stage = box && createStage(box);
     let frame = 0;
 
+    const pauseButton = document.createElement('button');
+    pauseButton.type = 'button';
+    pauseButton.className = 'pause';
+    pauseButton.textContent = 'Pause';
+    button.after(pauseButton);
+
+    /** Shows a change between playing, paused and resuming. */
+    function showState(text: string): void {
+      document.body.dataset.state = game.state;
+      pauseButton.textContent = game.state === 'playing' ? 'Pause' : 'Resume';
+      say(message, text);
+    }
+
+    /** Pauses a playing song or resumes a paused one; during the resume bar it does nothing. */
+    function togglePause(): void {
+      if (game.state === 'playing') {
+        const elapsed = elapsedMs();
+        if (elapsed >= RUN_MS) return; // over, though no frame has noticed yet
+        game = pause(game, elapsed - LEAD_IN_MS);
+        showState('Paused. Resume gives you one bar first.');
+      } else if (game.state === 'paused') {
+        if (game.audio) audio.unlock();
+        game = resume(game);
+        barClock = startClock();
+        barCounted = 0;
+        showState('One bar, then the song carries on…');
+      }
+    }
+
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape' && !event.repeat) togglePause();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    pauseButton.addEventListener('click', togglePause);
+    // A held Enter would otherwise click again and again.
+    pauseButton.addEventListener('keydown', (event) => {
+      if (event.repeat) event.preventDefault();
+    });
+
     function update(): void {
-      const elapsed = elapsedMs();
-      if (elapsed >= RUN_MS) {
-        stopRun?.();
-        showStart();
-        return;
+      if (game.state === 'resuming') {
+        const spent = barClock();
+        game = tick(game, spent - barCounted);
+        barCounted = spent;
+        if (game.state === 'playing') {
+          before = game.songMs! + LEAD_IN_MS;
+          clock = startClock();
+          showState('Back in the song.');
+        }
       }
-      const now = elapsed - LEAD_IN_MS;
-      for (const note of run.dueOrnaments(now, latencyMs())) {
-        // A stopped context would hold the sound and let it all out when it resumes.
-        if (audio.clockMs() !== null) audio.pluck((note.string - 1) as StringIndex);
+      if (game.state === 'playing') {
+        const elapsed = elapsedMs();
+        if (elapsed >= RUN_MS) {
+          stopRun?.();
+          showStart();
+          return;
+        }
+        for (const note of run.dueOrnaments(elapsed - LEAD_IN_MS, latencyMs())) {
+          // A stopped context would hold the sound and let it all out when it resumes.
+          if (audio.clockMs() !== null) audio.pluck((note.string - 1) as StringIndex);
+        }
       }
-      stage?.draw(fallingNotes(now, run.hit, latencyMs()));
+      // Drawn while paused too, so the held notes follow a change of the window.
+      stage?.draw(fallingNotes(songMs(), run.hit, latencyMs()));
       frame = frames.request(update);
     }
 
     pluckInRun = (index) => {
+      if (game.state !== 'playing') return false;
       const string = (index + 1) as StringNumber;
       const now = songMs();
       // The run is over even if no frame has noticed yet.
@@ -106,17 +181,20 @@ export function setUpPlay(
       if (!hit) {
         audio.pluck(index, { muted: true });
         say(message, 'Muted pluck: no penalty.');
-        return;
+        return true;
       }
       audio.pluck(index);
       document.body.dataset.hits = String(run.hit.size);
       const grade = hit.judgement === 'great' ? 'Great' : 'Good';
       say(message, `${grade} · ${STRING_PITCHES[string].name}`);
       stage?.draw(fallingNotes(now, run.hit, latencyMs()));
+      return true;
     };
 
     stopRun = () => {
       frames.cancel(frame);
+      document.removeEventListener('keydown', onKeyDown);
+      pauseButton.remove();
       stage?.remove();
       pluckInRun = stopRun = undefined;
     };
@@ -139,8 +217,7 @@ export function setUpPlay(
 
   return {
     pluck(string) {
-      pluckInRun?.(string);
-      return pluckInRun !== undefined;
+      return pluckInRun?.(string) ?? false;
     },
     dispose() {
       disposed = true;

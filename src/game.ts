@@ -1,23 +1,57 @@
 /** The game's state and how it changes. No browser code here. */
 import { GOOD_MS, judge, nearestNote, type Judgement } from './judge';
-import { NOTES, songDurationSeconds, type SmallNote, type StringNumber } from './song';
+import { NOTES, THIRDS_PER_BAR, THIRD_MS, songDurationSeconds, type SmallNote, type StringNumber } from './song';
 
 /** The time between the start of a run and the start of the song. */
 export const LEAD_IN_MS = 5400;
 /** A whole run: the lead-in and the song. */
 export const RUN_MS = LEAD_IN_MS + songDurationSeconds() * 1000;
 
+/** The bar between pressing Resume and the song carrying on. */
+export const RESUME_BAR_MS = THIRDS_PER_BAR * THIRD_MS;
+
 export interface Game {
-  readonly state: 'start' | 'playing';
+  readonly state: 'start' | 'playing' | 'paused' | 'resuming';
   /** False when sound could not start: the game then plays silently. */
   readonly audio: boolean;
+  /** The position in the song, in milliseconds, held by a pause. Absent before the first pause. */
+  readonly songMs?: number;
+  /** While resuming: what is left of the bar before the song carries on. */
+  readonly resumeBarMs?: number;
 }
 
 export const START: Game = { state: 'start', audio: false };
 
-/** Play was pressed, and sound did or did not start. A game already playing stays as it is. */
+/** Play was pressed, and sound did or did not start. A game already under way stays as it is. */
 export function startPlaying(game: Game, audio: boolean): Game {
-  return game.state === 'playing' ? game : { state: 'playing', audio };
+  return game.state === 'start' ? { state: 'playing', audio } : game;
+}
+
+/** Holds a playing game at `songMs`. Any other game stays as it is. */
+export function pause(game: Game, songMs: number): Game {
+  return game.state === 'playing' ? { state: 'paused', audio: game.audio, songMs } : game;
+}
+
+/** Starts the resume bar of a paused game. Any other game stays as it is. */
+export function resume(game: Game): Game {
+  return game.state === 'paused' ? { ...game, state: 'resuming', resumeBarMs: RESUME_BAR_MS } : game;
+}
+
+/**
+ * `elapsedMs` milliseconds went by. A resuming game counts its bar down and then plays on from
+ * where it was paused; time past the end of the bar is dropped, so a late frame skips no notes.
+ * A playing game that holds a position moves it on. Other games stay as they are.
+ */
+export function tick(game: Game, elapsedMs: number): Game {
+  if (game.state === 'resuming') {
+    const left = game.resumeBarMs! - elapsedMs;
+    if (left > 0) return { ...game, resumeBarMs: left };
+    return { state: 'playing', audio: game.audio, songMs: game.songMs! };
+  }
+  if (game.state === 'playing' && game.songMs !== undefined) {
+    return { ...game, songMs: game.songMs + elapsedMs };
+  }
+  return game;
 }
 
 /**
