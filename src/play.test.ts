@@ -226,6 +226,106 @@ describe('the song', () => {
     expect(game.hits()).toBe('2');
   });
 
+  const pauseButton = () => document.querySelector<HTMLButtonElement>('.pause')!;
+  const escape = (repeat = false) =>
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat, bubbles: true }));
+
+  it.each([
+    ['Escape', true],
+    ['Escape', false],
+    ['the button', true],
+    ['the button', false],
+  ] as const)('pauses and resumes by %s, returning by itself after one bar (sound: %s)', async (by, sound) => {
+    const game = await setUp({ sound });
+    const act = () => (by === 'Escape' ? void escape() : pauseButton().click());
+    expect(pauseButton()).toBeNull();
+    await game.start();
+    expect(pauseButton().textContent).toBe('Pause');
+    expect(pauseButton().hidden).toBe(false);
+
+    game.at(due(0) - 100);
+    const held = game.arcs();
+    act();
+    expect(state()).toEqual({ state: 'paused', audio: String(sound) });
+    expect(pauseButton().textContent).toBe('Resume');
+
+    // A long wait moves nothing.
+    game.at(due(0) + 60_000);
+    expect(game.arcs()).toEqual(held);
+    expect(document.body.dataset.state).toBe('paused');
+
+    act();
+    expect(document.body.dataset.state).toBe('resuming');
+    game.at(due(0) + 61_000);
+    act(); // neither restarts the bar nor pauses it
+    expect(document.body.dataset.state).toBe('resuming');
+    game.at(due(0) + 62_699);
+    expect(document.body.dataset.state).toBe('resuming');
+    expect(game.arcs()).toEqual(held);
+
+    game.at(due(0) + 62_700);
+    expect(document.body.dataset.state).toBe('playing');
+    expect(pauseButton().textContent).toBe('Pause');
+    expect(game.arcs()).toEqual(held);
+
+    // The first note is still 100 ms away: the song carries on from where it was.
+    game.at(due(0) + 62_800);
+    game.press('s');
+    expect(game.hits()).toBe('1');
+    expect(document.querySelector('.msg')!.textContent).toBe('Great · D4');
+  });
+
+  it('keeps the position over a second pause, and ends the run that much later', async () => {
+    const game = await setUp();
+    await game.start();
+    game.at(10_000);
+    escape();
+    escape();
+    game.at(12_700); // playing again at 10 000 of the run
+    game.at(13_700);
+    escape();
+    game.at(20_000);
+    escape();
+    game.at(22_700); // playing again at 11 000 of the run
+
+    game.at(22_700 + 48_600 - 11_000 - 1);
+    expect(document.body.dataset.state).toBe('playing');
+    game.at(22_700 + 48_600 - 11_000);
+    expect(document.body.dataset.state).toBeUndefined();
+    expect(pauseButton()).toBeNull();
+    escape();
+    expect(document.body.dataset.state).toBeUndefined();
+
+    await game.start();
+    expect(document.querySelectorAll('.pause')).toHaveLength(1);
+    escape();
+    expect(document.body.dataset.state).toBe('paused');
+  });
+
+  it('ignores a repeated Escape, and a held Enter on the button', async () => {
+    const game = await setUp();
+    await game.start();
+    escape();
+    escape(true);
+    escape(true);
+    expect(document.body.dataset.state).toBe('paused');
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, cancelable: true });
+    pauseButton().dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+  });
+
+  it.each([false, true])('sounds plucks freely without scoring them while held (resuming: %s)', async (resuming) => {
+    const game = await setUp();
+    await game.start();
+    game.at(due(0));
+    escape();
+    if (resuming) escape();
+    game.pluck.mockClear();
+    game.press('s');
+    expect(game.pluck.mock.calls).toEqual([[0]]);
+    expect(game.hits()).toBe('0');
+  });
+
   it('runs the whole lead-in and song, stops, and starts afresh', async () => {
     const game = await setUp();
     await game.start();

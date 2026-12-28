@@ -38,6 +38,13 @@ describe('title page', () => {
     expect(document.querySelectorAll('button')).toHaveLength(7);
   });
 
+  it('has no pause control on the start screen, and Escape does nothing there', async () => {
+    await import('./main');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.querySelector('.pause')).toBeNull();
+    expect(document.body.dataset.state).toBeUndefined();
+  });
+
   it('says that sound turns on with Play', () => {
     expect(document.body.textContent).toContain('Sound will turn on when you press Play');
   });
