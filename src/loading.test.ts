@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The page as it starts: main.ts loading the sounds with Play blocked. */
+/** The page as it starts: main.ts loading the sounds and the painting with Play blocked. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -9,8 +9,30 @@ import { FAILED_MESSAGE, READY_MESSAGE } from './loading';
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 const settle = () => new Promise((done) => setTimeout(done));
 
-describe('loading the sounds', () => {
+describe('loading the sounds and the painting', () => {
+  /** Each image the page asked for. jsdom itself never fetches images. */
+  let images: FakeImage[] = [];
+  /** How an image ends once its src is set; 'held' leaves it to the test. */
+  let imageResult: 'load' | 'error' | 'held' = 'load';
+
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    url = '';
+    constructor() {
+      images.push(this);
+    }
+    set src(url: string) {
+      this.url = url;
+      const result = imageResult;
+      if (result !== 'held') queueMicrotask(() => (result === 'load' ? this.onload : this.onerror)!());
+    }
+  }
+
   beforeEach(() => {
+    images = [];
+    imageResult = 'load';
+    vi.stubGlobal('Image', FakeImage);
     const page = new DOMParser().parseFromString(html, 'text/html');
     document.body.innerHTML = page.body.innerHTML;
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -120,8 +142,10 @@ describe('loading the sounds', () => {
       await startPage();
       await settle();
 
-      expect(FAILED_MESSAGE).toBe('Some sounds failed to load. Reload the page to try again.');
+      expect(FAILED_MESSAGE).toBe('Some files failed to load. Reload the page to try again.');
       expect(play().disabled).toBe(true);
+      expect(document.querySelector('.msg')!.classList.contains('err')).toBe(true);
+      expect(images).toHaveLength(1);
       expect(status()).toBe(FAILED_MESSAGE);
       expect(fetch.mock.calls.map(([url]) => fileOf(url)).sort()).toEqual([...SOUND_FILES].sort());
 
@@ -137,6 +161,50 @@ describe('loading the sounds', () => {
       expect(errors).not.toHaveBeenCalled();
     },
   );
+
+  it('enables Play with the ready line when mountain-pass.png and the sounds load', async () => {
+    stubAudioContext();
+    stubFetch();
+    await startPage();
+    await settle();
+
+    expect(images).toHaveLength(1);
+    expect(images[0]!.url).toContain('assets/images/mountain-pass.png');
+    expect(play().disabled).toBe(false);
+    expect(status()).toBe('Sound will turn on when you press Play');
+    expect(document.querySelector('.msg')!.classList.contains('err')).toBe(false);
+  });
+
+  it('keeps Play disabled with the failure line when mountain-pass.png fails', async () => {
+    imageResult = 'error';
+    stubAudioContext();
+    stubFetch();
+    await startPage();
+    await settle();
+
+    expect(play().hasAttribute('disabled')).toBe(true);
+    expect(status()).toBe('Some files failed to load. Reload the page to try again.');
+    expect(document.querySelector('.msg')!.classList.contains('err')).toBe(true);
+    expect(images).toHaveLength(1);
+  });
+
+  it('keeps Play disabled while only mountain-pass.png is still loading', async () => {
+    imageResult = 'held';
+    stubAudioContext();
+    stubFetch();
+    // Enabled in the markup, so that only the loading code can be what disables it.
+    play().disabled = false;
+    await startPage();
+    await settle();
+
+    expect(play().disabled).toBe(true);
+    expect(status()).toBe('Loading sounds…');
+
+    images[0]!.onload!();
+    await settle();
+    expect(play().disabled).toBe(false);
+    expect(status()).toBe(READY_MESSAGE);
+  });
 
   it('takes a pluck while loading without sounding it then or later', async () => {
     const { createBufferSource } = stubAudioContext();
