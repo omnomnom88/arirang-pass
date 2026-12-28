@@ -65,16 +65,22 @@ describe('song notes', () => {
   });
 
   it('opens with the Arirang phrase "아리랑 아리랑 아라리요" in pitch and time', () => {
-    const opening = NOTES.filter((note) => note.timeMs < 3 * 2700).map(
+    // Reference: bars 1-4 of the score in the "Musical score" section of
+    // https://en.wikipedia.org/w/index.php?title=Arirang&oldid=1390386783
+    // Its LilyPond source is quoted above each bar. The expected notes are
+    // transposed from F to G, with one eighth = 300 ms and ties as one note.
+    const opening = NOTES.filter((note) => note.timeMs < 4 * 2700).map(
       (note) => `${STRING_PITCHES[note.string].name}@${note.timeMs}`,
     );
     expect(opening).toEqual([
-      // 아리랑
+      // 아리랑: c4. ~ c4 d8 c4 ( d8 )
       'D4@0', 'E4@1500', 'D4@1800', 'E4@2400',
-      // 아리랑
+      // 아리랑: f4. ~ f4 g8 f4 ( g8 )
       'G4@2700', 'A4@4200', 'G4@4500', 'A4@5100',
-      // 아라리요
-      'B4@5400', 'A4@6000', 'B4@6300', 'G4@6900', 'E4@7200', 'D4@7800',
+      // 아라리: a4. g8( a g) f4 ( d8 )
+      'B4@5400', 'A4@6300', 'B4@6600', 'A4@6900', 'G4@7200', 'E4@7800',
+      // 요: c4. ~ ( c4 d8 c d ) r8
+      'D4@8100', 'E4@9600', 'D4@9900', 'E4@10200',
     ]);
   });
 });

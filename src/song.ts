@@ -46,31 +46,27 @@ export interface SmallNote extends NoteBase {
 export type Note = BigNote | SmallNote;
 
 /*
- * Melody reference: the traditional Korean folk song Arirang in its standard
- * "Bonjo" (Gyeonggi) form, known from Na Woon-gyu's 1926 film Arirang. It is
- * in the public domain. The reference transcription is in G, three beats to a
- * bar, 16 bars: the refrain "아리랑 아리랑 아라리요 / 아리랑 고개로 넘어간다"
- * (bars 1-8), then the first verse "나를 버리고 가시는 님은 / 십리도 못 가서
- * 발병난다" (bars 9-16). One "|" is a bar line:
+ * Melody reference: the traditional Korean folk song Arirang, as engraved in
+ * the "Musical score" section of the English Wikipedia article "Arirang",
+ * revision 1390386783 of 2026-12-09:
+ * https://en.wikipedia.org/w/index.php?title=Arirang&oldid=1390386783
  *
- *   D4 E4 D4 E4 | G4 A4 G4 A4 | B4 A4 B4 G4 E4 D4 | D4 E4 D4 E4 |
- *   G4 A4 G4 A4 | B4 A4 G4 E4 D4 E4 | G4 A4 G4 | G4 |
- *   D5 D5 | D5 B4 A4 | B4 A4 B4 G4 E4 D4 | D4 E4 D4 E4 |
- *   G4 A4 G4 A4 | B4 A4 G4 E4 D4 E4 | G4 A4 G4 | G4
- *
- * The melody's pentatonic notes (G A B D E) from D4 to D5 are exactly the six
- * strings, so nothing is transposed or substituted.
+ * The score is in F major, 9/8, 16 bars: the refrain "아리랑 아리랑 아라리요 /
+ * 아리랑 고개로 넘어간다" (bars 1-8), then the first verse "나를 버리고 가시는
+ * 님은 / 십리도 못 가서 발병난다" (bars 9-16).
  *
  * Arrangement choices:
- * - One beat is three thirds (900 ms), one bar 9 thirds, the semachi feel.
- * - Rhythm is snapped to whole thirds. A long-short beat pair falls on thirds
- *   0 and 2 of its beat. The dotted opening figure (1.5 + 0.5 + 0.5 + 0.5
- *   beats) falls on thirds 0, 5, 6 and 8 of the bar.
- * - The transcription has 61 notes; the last G4 of bar 15 is left out, so the
- *   song has 60 and ends on the single G4 of bar 16.
- * - Big notes (the ones the player plucks) fall only on beats, so they are at
- *   least 900 ms apart. All other notes are small ornaments. Bars 6 and 14
- *   keep their middle beat small, giving 32 big and 28 small notes.
+ * - Transposed up a whole tone, F to G: C4 D4 F4 G4 A4 C5 become D4 E4 G4 A4
+ *   B4 D5, exactly the six strings. No note is substituted.
+ * - One eighth of the score is one third (300 ms), so the rhythm is unchanged:
+ *   no note is moved.
+ * - Tied notes are one pluck; slurred notes are separate plucks. Rests add no
+ *   note. This gives the score's 60 notes, none added or left out.
+ * - The score's tempo is not used: docs/spec.md sets 0.3 s per third.
+ * - Big notes (the ones the player plucks) fall only on beats (thirds 0, 3 and
+ *   6 of a bar), so they are at least 900 ms apart. All other notes are small
+ *   ornaments. Bars 6, 11 and 14 also keep their middle beat small, giving 32
+ *   big and 28 small notes.
  */
 
 type ArrangedNote = readonly [third: number, string: StringNumber, size: Note['size']];
@@ -81,28 +77,29 @@ const small = (third: number, string: StringNumber): ArrangedNote => [third, str
 // Bars that occur more than once.
 const OPENING = [big(0, 1), small(5, 2), big(6, 1), small(8, 2)];
 const RISE = [big(0, 3), small(5, 4), big(6, 3), small(8, 4)];
-const TURN = [big(0, 5), small(2, 4), big(3, 5), small(5, 3), big(6, 2), small(8, 1)];
+const REST = [big(0, 1), small(5, 2), big(6, 1), small(7, 2)];
 const CADENCE = [big(0, 5), small(2, 4), small(3, 3), small(5, 2), big(6, 1), small(8, 2)];
+const LINE_END = [big(0, 3), small(5, 4), big(6, 3)];
 const CLOSE = [big(0, 3)];
 
 const ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
   // Refrain
   OPENING,
   RISE,
-  TURN,
-  OPENING,
+  [big(0, 5), big(3, 4), small(4, 5), small(5, 4), big(6, 3), small(8, 2)],
+  REST,
   RISE,
   CADENCE,
-  [big(0, 3), small(5, 4), big(6, 3)],
+  LINE_END,
   CLOSE,
   // Verse
   [big(0, 6), big(6, 6)],
   [big(0, 6), big(3, 5), big(6, 4)],
-  TURN,
-  OPENING,
+  [big(0, 5), small(3, 4), small(5, 5), big(6, 3), small(8, 2)],
+  REST,
   RISE,
   CADENCE,
-  [big(0, 3), small(5, 4)],
+  LINE_END,
   CLOSE,
 ];
 
