@@ -39,7 +39,7 @@ export interface BigNote extends NoteBase {
 
 export interface SmallNote extends NoteBase {
   readonly size: 'small';
-  /** Index in NOTES of the latest big note before this one. */
+  /** Index in the song's notes of the latest big note before this one. */
   readonly precededBy: number;
 }
 
@@ -103,10 +103,52 @@ const ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
   CLOSE,
 ];
 
-function buildNotes(): readonly Note[] {
+/*
+ * Melody reference: the traditional Korean folk song Doraji Taryeong
+ * (도라지타령), no composer credited, as engraved in the "악보" (score) section
+ * of the Korean Wikipedia article "도라지타령", revision 42806622 of 2026-11-11:
+ * https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622
+ *
+ * The score is in F major, 9/8, 28 bars of which four make a line.
+ *
+ * Arrangement choices (original, made for Arirang Pass):
+ * - 16 of the 28 bars, so that the drums and the length are the same as for
+ *   Arirang: score bars 1-8 "도라지 도라지 백도라지 / 심심산천에 백도라지", then
+ *   bars 17-24, "에헤요 …" and "에야라난다 지화자 좋다".
+ * - Transposed up a whole tone, F to G: C4 D4 F4 G4 A4 C5 become D4 E4 G4 A4
+ *   B4 D5, the six strings.
+ * - The one substitution: the score's D5 (bars 3 and 23) would be E5, above
+ *   the top string, and is played on the top string, D5.
+ * - One eighth of the score is one third (300 ms), so the rhythm is unchanged.
+ *   Tied notes are one pluck; slurred notes are separate plucks. Rests add no
+ *   note. The score's tempo is not used.
+ * - Big notes fall only on beats. Score bars 6, 17, 18, 21 and 23 keep their
+ *   middle beat small, giving 32 big and 20 small notes.
+ */
+const DORAJI_ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
+  // Each comment is the bar's number in the score and its LilyPond source there.
+  [big(0, 5), big(3, 5), big(6, 5)], // 1: a4. a4. a4.
+  [big(0, 5), small(5, 4), big(6, 3)], // 2: a4. ~ a4 g8 f4.
+  [big(0, 6), big(6, 6), small(8, 6)], // 3: c'4. ~ c4. d4 ( c8 )
+  [big(0, 5), small(5, 4), big(6, 3)], // 4: a4. ~ ( a4 g8 ) f4.
+  [big(0, 4), small(2, 5), big(3, 5)], // 5: g4 (a8) a4. ~ a4.
+  [big(0, 4), small(2, 5), small(3, 4), small(5, 3), big(6, 2), small(7, 1)], // 6: g4 ( a8 ) g4 ( f8 ) d8 ( c4 )
+  [big(0, 2), big(3, 3), small(8, 2)], // 7: d4. f4. ~ f4 d8
+  [big(0, 1)], // 8: c4. ~ c4. r4.
+  [big(0, 2), small(3, 2), small(5, 3), big(6, 1)], // 17: d4. d4 ( f8 ) c4.
+  [big(0, 2), small(3, 2), small(5, 3), big(6, 1)], // 18: d4. d4 ( f8 ) c4.
+  [big(0, 3), big(3, 3), small(8, 4)], // 19: f4. f4. ~ ( f4 g8 )
+  [big(0, 3), big(6, 4)], // 20: f4. ~ ( f4. g4. )
+  [big(0, 5), small(3, 5), big(6, 5)], // 21: a4. a4. a4.
+  [big(0, 5), small(5, 4), big(6, 3)], // 22: a4. ~ ( a4 g8 ) f4.
+  [big(0, 6), small(2, 6), small(3, 6), big(6, 6), small(8, 6)], // 23: c'4 c8 c4. ( d4 c8 )
+  [big(0, 5), small(5, 4), big(6, 3)], // 24: a4. ~ ( a4 g8 ) f4.
+];
+
+function buildNotes(arrangement: readonly (readonly ArrangedNote[])[]): readonly Note[] {
   const notes: Note[] = [];
   let lastBig = -1;
-  ARRANGEMENT.forEach((bar, barIndex) => {
+  arrangement.forEach((bar, barIndex) => {
     for (const [third, string, size] of bar) {
       const timeMs = (barIndex * THIRDS_PER_BAR + third) * THIRD_MS;
       if (size === 'big') {
@@ -120,11 +162,27 @@ function buildNotes(): readonly Note[] {
   return notes;
 }
 
-/** All notes of the song, in chronological order. */
-export const NOTES: readonly Note[] = buildNotes();
+export interface Song {
+  /** The value of the song's choice on the start screen. */
+  readonly id: 'arirang' | 'doraji';
+  readonly title: string;
+  /** All notes of the song, in chronological order. */
+  readonly notes: readonly Note[];
+}
 
-/** The length of NOTES[i] in thirds: up to the next note, or for the last one the song's end. */
-export function noteLengthThirds(i: number): number {
-  const endMs = NOTES[i + 1]?.timeMs ?? songDurationSeconds() * 1000;
-  return (endMs - NOTES[i]!.timeMs) / THIRD_MS;
+export const ARIRANG: Song = { id: 'arirang', title: 'Arirang', notes: buildNotes(ARRANGEMENT) };
+export const DORAJI: Song = { id: 'doraji', title: 'Doraji Taryeong', notes: buildNotes(DORAJI_ARRANGEMENT) };
+
+/** The song with this id; Arirang, the default, for any other value. */
+export function songById(id: string | undefined): Song {
+  return id === DORAJI.id ? DORAJI : ARIRANG;
+}
+
+/** Arirang's notes: the chart wherever no song is named. */
+export const NOTES: readonly Note[] = ARIRANG.notes;
+
+/** The length of notes[i] in thirds: up to the next note, or for the last one the song's end. */
+export function noteLengthThirds(i: number, notes: readonly Note[] = NOTES): number {
+  const endMs = notes[i + 1]?.timeMs ?? songDurationSeconds() * 1000;
+  return (endMs - notes[i]!.timeMs) / THIRD_MS;
 }

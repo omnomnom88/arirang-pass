@@ -1,16 +1,17 @@
-import { NOTES } from './song';
+import { NOTES, type Note } from './song';
 
-/** Indices in NOTES of the big notes, in song order: the nth one paints stroke n. */
-const BIG_NOTES = NOTES.flatMap((note, index) => (note.size === 'big' ? [index] : []));
+/** Indices in `notes` of the big notes, in song order: the nth one paints stroke n. */
+const bigNotes = (notes: readonly Note[]) =>
+  notes.flatMap((note, index) => (note.size === 'big' ? [index] : []));
 
-/** Which strokes are painted, given the NOTES indices of the notes hit: one slot per big note. */
-export function strokeSlots(hit: ReadonlySet<number>): boolean[] {
-  return BIG_NOTES.map((index) => hit.has(index));
+/** Which strokes are painted, given the indices in `notes` of the notes hit: one slot per big note. */
+export function strokeSlots(hit: ReadonlySet<number>, notes: readonly Note[] = NOTES): boolean[] {
+  return bigNotes(notes).map((index) => hit.has(index));
 }
 
 /** The NOTES indices of the hits that paint the first `count` strokes, and no others. */
 export function firstStrokes(count: number): Set<number> {
-  return new Set(BIG_NOTES.slice(0, count));
+  return new Set(bigNotes(NOTES).slice(0, count));
 }
 
 /** A rectangle of the painting's image, in pixels. */
@@ -155,8 +156,9 @@ export function drawPainting(
   image: (CanvasImageSource & { width: number; height: number }) | null,
   hit: ReadonlySet<number>,
   colors: PaintingColors,
+  notes: readonly Note[] = NOTES,
 ): void {
-  const slots = strokeSlots(hit);
+  const slots = strokeSlots(hit, notes);
   const painted = image ? slots.filter(Boolean).length : 0;
   canvas.setAttribute(
     'aria-label',

@@ -1,12 +1,14 @@
 # Arirang Pass
 
-> A calm browser rhythm game: pluck a six-string gayageum to Arirang with drums while your hits reveal an ink mountain pass.
+> A calm browser rhythm game: pluck a six-string gayageum to Arirang (or Doraji Taryeong) with drums while your hits reveal an ink mountain pass.
 
 _Written from a Flow Factory kickoff interview. Each line names the answer it came from (Q3) or the pitch; the interview is at the end. Flow Factory's Planner plans the work from this document, so change it here when the plan changes._
 
 ## Goal
 
 A first-time player finishes the 43.2-second Arirang in the browser, cannot fail, and ends with an ink painting of a mountain pass revealed by their hits (32 parts, red sun if all 32). (pitch)
+
+Besides Arirang, the player may choose exactly one other song, Doraji Taryeong, which plays by the same rules (see [Songs](#songs)). (FF-41)
 
 ## Users
 
@@ -20,6 +22,7 @@ A first-time player finishes the 43.2-second Arirang in the browser, cannot fail
 1. Open the page: see the title 아리랑 · Arirang, six strings with keys S D F J K L, and one Play button (disabled until all image and sound files have loaded).
 2. Press a key or click/tap a string: its recorded pluck sounds (first gesture unlocks audio) and the string swings.
 3. Press Play: sound is on and the song starts.
+4. Before Play, a choice under the title offers Arirang (selected by default) and Doraji Taryeong. While a song runs the choice is locked and shows which song plays; Play again repeats the same song, and reloading the page brings the choice back. (FF-41)
 
 **Done when:** Start screen shows title, 6 labelled strings and one Play button; plucking makes the string's .ogg sound; Play is enabled only after all files loaded and starts the song with audio running. (pitch, Q1, Q2)
 
@@ -51,9 +54,28 @@ A first-time player finishes the 43.2-second Arirang in the browser, cannot fail
 
 **Done when:** Each URL renders the described state deterministically; auto=1 yields 32 of 32 and a complete painting. (pitch)
 
+These links always show Arirang. (FF-41)
+
+## Songs
+
+There are two playable songs and no others. (FF-41)
+
+| Song | Melody source | Arrangement |
+|---|---|---|
+| Arirang (default) | The traditional Korean folk song, as cited in `src/song.ts` | 60 notes (32 big, 28 small), below under Data |
+| Doraji Taryeong (도라지 타령) | The traditional Korean folk song, no composer credited (the article classes it as a sinminyo, a "new folk song" of the early 20th century), as scored in the Korean Wikipedia article [도라지타령, revision 42806622](https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622) | Original arrangement made for Arirang Pass |
+
+The Doraji Taryeong arrangement takes 16 of the score's 28 bars (bars 1–8, "도라지 도라지 백도라지", and 17–24, "에헤요 …"), 43.2 s. Simplifications:
+
+- Transposed up a whole tone, F to G, onto the six strings. The score's D5 would become E5, which no string has, so it is played on D5.
+- The rhythm is the score's (one eighth = 0.3 s); tied notes are one pluck, slurred notes separate plucks, and the score's tempo is not used.
+- 52 notes: 32 big, only on beats, and 20 small.
+
+It uses the same drum pattern, drum samples, hit judgement, painting and no-fail rules as Arirang. There is no soundtrack player and no new audio file.
+
 ## Data
 
-- Song data exactly as in the pitch: 16 bars of 9 thirds (0.3 s each), 60 notes (32 big, 28 small), 43.2 s; strings 1–6 = D4 E4 G4 A4 B4 D5. Big notes never overlap and are ≥0.9 s apart. (pitch)
+- Arirang's song data exactly as in the pitch: 16 bars of 9 thirds (0.3 s each), 60 notes (32 big, 28 small), 43.2 s; strings 1–6 = D4 E4 G4 A4 B4 D5. Big notes never overlap and are ≥0.9 s apart. (pitch)
 - Drum pattern unchanged: semachi over 9 steps (deong, –, –, deong, –, deok, kung, deok, –), buk and jing per the bar table, two lead-in bars. Deong = kung and deok played together. (pitch)
 - Images in assets/images/: mountain-pass.png (landscape on plain white, no sun, no text; laid on the paper so white disappears) and red-sun.png (square, transparent, shown only with 32 hits). (pitch)
 - Strings in assets/audio/: string-d4/e4/g4/a4/b4/d5.ogg, 3 s each, at 293.66, 329.63, 392, 440, 493.88, 587.33 Hz, no vibrato in file; each has a .wav master for the tuning test. (pitch)
@@ -78,7 +100,7 @@ Korean ink painting look: celadon-grey paper, ink-black strings and notes, deep 
 
 ## Not in v1
 
-- Other songs or instruments, difficulty levels, song editor, recording, sharing, leaderboards, lyrics, multiplayer, mobile app. (pitch)
+- Songs other than Arirang and Doraji Taryeong, a soundtrack player, other instruments, difficulty levels, song editor, recording, sharing, leaderboards, lyrics, multiplayer, mobile app. (pitch)
 - Server, accounts, saved data, WebGL, sound built from tones in code (replaces Karplus-Strong and code drums). (pitch)
 - Lives, combos, speed-ups, flashing messages, latency calibration screen, retry of failed file loads. (pitch, Q2, Q5)
 
