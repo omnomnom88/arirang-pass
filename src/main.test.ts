@@ -343,6 +343,29 @@ it('draws the loaded mountain pass on the painting when a big note is hit', asyn
   ]);
 });
 
+it('paints Doraji by its own chart, from the first stroke to the result', async () => {
+  const page = await openPage();
+  document.querySelector<HTMLInputElement>('input[value="doraji"]')!.click();
+  document.querySelector<HTMLButtonElement>('.play')!.click();
+  await settle();
+  // Doraji's second big note, at 0.9 s on string 4, paints the second part.
+  page.frameAt(5400 + 900);
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+  expect(page.drawImage.painting.mock.calls.map((call) => call.slice(5, 7))).toEqual([[75, 0]]);
+
+  page.end();
+
+  expect(document.querySelector('#result .score')!.textContent).toBe('1 of 32 notes');
+  expect(page.drawImage['result-painting'].mock.calls.map((call) => call.slice(5, 7))).toEqual([[75, 0]]);
+});
+
+it('offers no choice of song on a frozen moment, which stays Arirang', async () => {
+  window.history.replaceState(null, '', '/?at=12.5&freeze=1');
+  await openPage();
+  expect(document.querySelector<HTMLFieldSetElement>('.songs')!.disabled).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('input[name="song"]:checked')!.value).toBe('arirang');
+});
+
 describe('the result painting', () => {
   it.each([
     ['nonconsecutive hits, the missed pieces left where they are', [1, 4, 17, 30]],

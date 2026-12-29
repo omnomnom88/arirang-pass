@@ -6,6 +6,7 @@ import { setUpLoading } from './loading';
 import { fallingNotes } from './notes';
 import { drawPainting, firstStrokes } from './painting';
 import { setUpPlay } from './play';
+import type { Note } from './song';
 import { createStage } from './stage';
 import { setUpStrings } from './strings';
 
@@ -20,13 +21,13 @@ const colors = {
 
 // Null until the file has loaded, and for good if it fails. Play waits for it (see setUpLoading).
 let mountainPass: HTMLImageElement | null = null;
-const paint = (hit: ReadonlySet<number>) => {
-  if (canvas) drawPainting(canvas, mountainPass, hit, colors);
+const paint = (hit: ReadonlySet<number>, notes?: readonly Note[]) => {
+  if (canvas) drawPainting(canvas, mountainPass, hit, colors, notes);
 };
 paint(new Set());
 const resultCanvas = document.querySelector<HTMLCanvasElement>('#result-painting');
-const paintResult = (hit: ReadonlySet<number>) => {
-  if (resultCanvas) drawPainting(resultCanvas, mountainPass, hit, colors);
+const paintResult = (hit: ReadonlySet<number>, notes?: readonly Note[]) => {
+  if (resultCanvas) drawPainting(resultCanvas, mountainPass, hit, colors, notes);
 };
 void loadMountainPass().then((image) => (mountainPass = image));
 
@@ -52,6 +53,9 @@ function freeze(at: number): void {
     if (element) element.textContent = text;
   };
   button.hidden = true;
+  // A frozen game is always Arirang's: there is nothing to choose.
+  const songs = document.querySelector<HTMLFieldSetElement>('.songs');
+  if (songs) songs.disabled = true;
   say('.sub', `The game stands still at ${at} s.`);
   say('.msg', 'Nothing moves. Open the page without the link to play.');
   draw();

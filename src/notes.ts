@@ -27,11 +27,16 @@ export interface FallingNote {
 /**
  * The notes to draw at `nowMs`. A small note leaves once it is due. A big note that is not yet
  * hit waits on the pluck line, never below it where the keys are, for as long as a press could
- * still hit it. `hit` holds the indices in NOTES of the big notes already hit.
+ * still hit it. `hit` holds the indices in `notes` of the big notes already hit.
  */
-export function fallingNotes(nowMs: number, hit: ReadonlySet<number>, latencyMs: number): FallingNote[] {
+export function fallingNotes(
+  nowMs: number,
+  hit: ReadonlySet<number>,
+  latencyMs: number,
+  notes: readonly Note[] = NOTES,
+): FallingNote[] {
   const falling: FallingNote[] = [];
-  NOTES.forEach((note, index) => {
+  notes.forEach((note, index) => {
     const y = noteY(nowMs, note.timeMs);
     if (y === undefined || hit.has(index)) return;
     const lastMs = note.size === 'big' ? note.timeMs + GOOD_MS + latencyMs : note.timeMs;

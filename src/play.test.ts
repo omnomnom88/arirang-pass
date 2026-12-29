@@ -10,7 +10,7 @@ import { setUpInstrument } from './instrument';
 import { setUpLoading } from './loading';
 import { BIG_RADIUS, SMALL_RADIUS } from './notes';
 import { setUpPlay } from './play';
-import { NOTES, noteLengthThirds } from './song';
+import { ARIRANG, DORAJI, NOTES, noteLengthThirds, type Song } from './song';
 
 const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 const NOTE = 'Sound will turn on when you press Play';
@@ -543,7 +543,7 @@ describe('the song', () => {
 
     expect(result().hidden).toBe(false);
     expect(score()).toBe('0 of 32 notes');
-    expect(game.paintResult.mock.calls).toEqual([[new Set()]]);
+    expect(game.paintResult.mock.calls).toEqual([[new Set(), NOTES]]);
     expect(errors).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
   });
@@ -556,7 +556,7 @@ describe('the song', () => {
     const game = await setUp();
     await finishRun(game, hits);
 
-    expect(game.paintResult.mock.calls).toEqual([[new Set(hits.map((n) => BIG[n]!.index))]]);
+    expect(game.paintResult.mock.calls).toEqual([[new Set(hits.map((n) => BIG[n]!.index)), NOTES]]);
     expect(score()).toBe(`${hits.length} of 32 notes`);
   });
 
@@ -573,7 +573,7 @@ describe('the song', () => {
     expect(document.body.dataset.state).toBe('playing');
     expect(document.body.dataset.hits).toBe('0');
     expect(document.body.dataset.strokes).toBe('0'.repeat(32));
-    expect(game.paint.mock.calls).toEqual([[new Set()]]);
+    expect(game.paint.mock.calls).toEqual([[new Set(), NOTES]]);
     expect(game.scheduleDrums).toHaveBeenCalledOnce();
     expect(game.pending.size).toBe(1);
     for (const selector of ['#strings', '.paint', '.msg', '.sub', '.pause']) {
@@ -603,6 +603,79 @@ describe('the song', () => {
     expect(result().hidden).toBe(true);
     expect(document.body.dataset.state).toBe('paused');
     expect(game.paintResult).not.toHaveBeenCalled();
+  });
+
+  const choose = (song: Song) =>
+    document.querySelector<HTMLInputElement>(`input[name="song"][value="${song.id}"]`)!.click();
+
+  describe.each([ARIRANG, DORAJI])('playing $title', (song) => {
+    const big = song.notes.flatMap((note, index) => (note.size === 'big' ? [{ ...note, index }] : []));
+
+    it.each(['key', 'touch'])('hits all 32 by %s, sounding the whole chart, and replays it', async (input) => {
+      const game = await setUp();
+      choose(song);
+      await game.start();
+      const songs = document.querySelector<HTMLFieldSetElement>('.songs')!;
+      expect(songs.disabled).toBe(true);
+      const strings = game.box.querySelectorAll('.s');
+
+      for (let t = 0; t <= song.notes.at(-1)!.timeMs; t += 100) {
+        game.at(due(t));
+        const note = big.find((candidate) => candidate.timeMs === t);
+        if (!note) continue;
+        if (input === 'key') game.press('sdfjkl'[note.string - 1]!);
+        else {
+          const touch = new MouseEvent('pointerdown', { button: 0, cancelable: true });
+          strings[note.string - 1]!.dispatchEvent(touch);
+        }
+      }
+
+      expect(game.pluck.mock.calls).toEqual(
+        song.notes.map((note, i) => [note.string - 1, { vibrato: noteLengthThirds(i, song.notes) >= 5 }]),
+      );
+      expect(document.body.dataset.strokes).toBe('1'.repeat(32));
+      game.at(RUN_MS);
+      expect(score()).toBe('32 of 32 notes');
+      expect(game.paintResult.mock.calls).toEqual([[new Set(big.map((note) => note.index)), song.notes]]);
+      expect(songs.hidden).toBe(true);
+
+      game.paint.mockClear();
+      await game.start(again());
+      expect(game.paint.mock.calls).toEqual([[new Set(), song.notes]]);
+      expect(game.hits()).toBe('0');
+      // The same chart again: its last big note scores when it is due.
+      game.at(due(big.at(-1)!.timeMs));
+      game.press('sdfjkl'[big.at(-1)!.string - 1]!);
+      expect(document.body.dataset.strokes).toBe(`${'0'.repeat(31)}1`);
+    });
+
+    it('plays silently through a pause and resume, and misses cost nothing', async () => {
+      const game = await setUp({ sound: false });
+      choose(song);
+      await game.start();
+      game.at(due(big[1]!.timeMs) - 100);
+      escape();
+      game.at(30_000);
+      escape();
+      game.at(32_700);
+      expect(state()).toEqual({ state: 'playing', audio: 'false' });
+
+      game.at(32_800); // 100 ms after the pause's position: the second big note is due
+      game.press('sdfjkl'[big[1]!.string - 1]!);
+      expect(document.body.dataset.strokes).toBe(`01${'0'.repeat(30)}`);
+
+      game.at(90_000);
+      expect(score()).toBe('1 of 32 notes');
+      expect(game.scheduleDrums).not.toHaveBeenCalled();
+    });
+  });
+
+  it('chooses Arirang unless Doraji is picked, and says which is playing', async () => {
+    const game = await setUp();
+    expect(document.querySelector<HTMLInputElement>('input[name="song"]:checked')!.value).toBe('arirang');
+    choose(DORAJI);
+    await game.start();
+    expect(document.querySelector('.sub')!.textContent).toBe('Doraji Taryeong: pluck each big note at its bridge.');
   });
 });
 

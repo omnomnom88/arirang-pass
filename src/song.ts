@@ -39,7 +39,7 @@ export interface BigNote extends NoteBase {
 
 export interface SmallNote extends NoteBase {
   readonly size: 'small';
-  /** Index in NOTES of the latest big note before this one. */
+  /** Index in the song's notes of the latest big note before this one. */
   readonly precededBy: number;
 }
 
@@ -103,10 +103,45 @@ const ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
   CLOSE,
 ];
 
-function buildNotes(): readonly Note[] {
+/*
+ * Melody source: Doraji Taryeong (도라지 타령), a traditional Korean folk song
+ * from the Gyeonggi region with no known composer.
+ *
+ * Arrangement: original, made for Arirang Pass (see docs/spec.md § Songs). It is
+ * a free, simplified adaptation for the six strings, not a transcription of a
+ * published score or recording.
+ *
+ * - 16 bars of 9 thirds in semachi, like Arirang, so the drums and the length
+ *   are the same: verse (bars 1-8), then refrain (bars 9-16).
+ * - Each four-bar phrase has 3, 2, 2 and 1 big notes: 32 in all, only on beats.
+ */
+const DORAJI_ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
+  // 도라지 도라지 백도라지
+  [big(0, 4), big(3, 4), big(6, 4)],
+  [big(0, 5), small(3, 6), small(5, 5), big(6, 4), small(8, 3)],
+  [big(0, 5), small(2, 4), big(3, 3), small(6, 2), small(8, 1)],
+  [big(0, 2), small(5, 1), small(7, 2)],
+  // 심심산천에 백도라지
+  [big(0, 4), big(3, 4), big(6, 5)],
+  [big(0, 6), small(2, 5), small(3, 4), big(6, 5), small(8, 4)],
+  [big(0, 3), small(2, 4), big(3, 3), small(5, 2)],
+  [big(0, 1), small(5, 2)],
+  // 에헤요 에헤요 에헤야
+  [big(0, 6), big(3, 6), big(6, 5)],
+  [big(0, 6), small(3, 5), small(5, 6), big(6, 5), small(8, 4)],
+  [big(0, 4), small(2, 5), big(3, 4), small(6, 3), small(8, 2)],
+  [big(0, 2), small(5, 3), small(7, 4)],
+  // 네가 내 간장 스리살살 다 녹인다
+  [big(0, 4), big(3, 4), big(6, 5)],
+  [big(0, 5), small(3, 4), small(5, 3), big(6, 4), small(8, 5)],
+  [big(0, 3), small(2, 4), big(3, 2), small(5, 3), small(6, 2)],
+  [big(0, 1)],
+];
+
+function buildNotes(arrangement: readonly (readonly ArrangedNote[])[]): readonly Note[] {
   const notes: Note[] = [];
   let lastBig = -1;
-  ARRANGEMENT.forEach((bar, barIndex) => {
+  arrangement.forEach((bar, barIndex) => {
     for (const [third, string, size] of bar) {
       const timeMs = (barIndex * THIRDS_PER_BAR + third) * THIRD_MS;
       if (size === 'big') {
@@ -120,11 +155,27 @@ function buildNotes(): readonly Note[] {
   return notes;
 }
 
-/** All notes of the song, in chronological order. */
-export const NOTES: readonly Note[] = buildNotes();
+export interface Song {
+  /** The value of the song's choice on the start screen. */
+  readonly id: 'arirang' | 'doraji';
+  readonly title: string;
+  /** All notes of the song, in chronological order. */
+  readonly notes: readonly Note[];
+}
 
-/** The length of NOTES[i] in thirds: up to the next note, or for the last one the song's end. */
-export function noteLengthThirds(i: number): number {
-  const endMs = NOTES[i + 1]?.timeMs ?? songDurationSeconds() * 1000;
-  return (endMs - NOTES[i]!.timeMs) / THIRD_MS;
+export const ARIRANG: Song = { id: 'arirang', title: 'Arirang', notes: buildNotes(ARRANGEMENT) };
+export const DORAJI: Song = { id: 'doraji', title: 'Doraji Taryeong', notes: buildNotes(DORAJI_ARRANGEMENT) };
+
+/** The song with this id; Arirang, the default, for any other value. */
+export function songById(id: string | undefined): Song {
+  return id === DORAJI.id ? DORAJI : ARIRANG;
+}
+
+/** Arirang's notes: the chart wherever no song is named. */
+export const NOTES: readonly Note[] = ARIRANG.notes;
+
+/** The length of notes[i] in thirds: up to the next note, or for the last one the song's end. */
+export function noteLengthThirds(i: number, notes: readonly Note[] = NOTES): number {
+  const endMs = notes[i + 1]?.timeMs ?? songDurationSeconds() * 1000;
+  return (endMs - notes[i]!.timeMs) / THIRD_MS;
 }

@@ -17,7 +17,15 @@ import {
 import { GOOD_MS } from './judge';
 import { fallingNotes } from './notes';
 import { strokeSlots } from './painting';
-import { NOTES, STRING_PITCHES, noteLengthThirds, type Note, type StringNumber } from './song';
+import {
+  ARIRANG,
+  STRING_PITCHES,
+  noteLengthThirds,
+  songById,
+  type Note,
+  type Song,
+  type StringNumber,
+} from './song';
 import { createStage } from './stage';
 
 /** The browser's clock and frames, replaceable in tests. */
@@ -34,8 +42,10 @@ const VIBRATO_THIRDS = 5;
 /** A resume bar that a frame ends later than this leaves the drums out of step with the notes. */
 const LATE_MS = 50;
 
-/** How NOTES[index] sounds when the song plays it. */
-const noteSound = (index: number) => ({ vibrato: noteLengthThirds(index) >= VIBRATO_THIRDS });
+/** How notes[index] sounds when the song plays it. */
+const noteSound = (notes: readonly Note[], index: number) => ({
+  vibrato: noteLengthThirds(index, notes) >= VIBRATO_THIRDS,
+});
 
 const browserFrames: Frames = {
   now: () => performance.now(),
@@ -72,24 +82,27 @@ function resultLine(hits: number, total: number): string {
 }
 
 /**
- * A click on `button` runs the song, with or without sound. While the song runs, a Pause button
- * stands in its place; it and Escape pause and resume. After the song, the result takes the place
- * of the painting and the strings, and its Play again button runs the song afresh.
- * `paint` redraws the painting for the notes hit: when a run starts and after each hit.
- * `paintResult` draws the result's painting for all the notes hit in the run.
+ * A click on `button` runs the song chosen on the page (Arirang unless another is checked), with
+ * or without sound. While the song runs, a Pause button stands in its place; it and Escape pause
+ * and resume. After the song, the result takes the place of the painting and the strings, and its
+ * Play again button runs the same song afresh.
+ * `paint` redraws the painting for the notes hit of a song's `notes`: when a run starts and after
+ * each hit. `paintResult` draws the result's painting for all the notes hit in the run.
  */
 export function setUpPlay(
   button: HTMLButtonElement,
   getAudio: () => Audio,
   frames: Frames = browserFrames,
-  paint: (hit: ReadonlySet<number>) => void = () => {},
-  paintResult: (hit: ReadonlySet<number>) => void = () => {},
+  paint: (hit: ReadonlySet<number>, notes: readonly Note[]) => void = () => {},
+  paintResult: (hit: ReadonlySet<number>, notes: readonly Note[]) => void = () => {},
 ): Play {
   const subtitle = document.querySelector<HTMLElement>('.sub');
   const message = document.querySelector('.msg');
   const main = document.querySelector<HTMLElement>('main');
   const result = document.querySelector<HTMLElement>('#result');
   const againButton = result?.querySelector<HTMLButtonElement>('.again');
+  const songs = document.querySelector<HTMLFieldSetElement>('.songs');
+  const chosenSong = () => songById(songs?.querySelector<HTMLInputElement>('input:checked')?.value);
 
   const say = (element: Element | null, text: string) => {
     if (element) element.textContent = text;
@@ -104,22 +117,31 @@ export function setUpPlay(
    * Publishes the score, the number of hits and '1' or '0' for each stroke of the painting, and
    * redraws the painting.
    */
-  function showScore(hit: ReadonlySet<number>): void {
+  function showScore(hit: ReadonlySet<number>, song: Song): void {
     document.body.dataset.hits = String(hit.size);
-    document.body.dataset.strokes = strokeSlots(hit).map(Number).join('');
-    paint(hit);
+    document.body.dataset.strokes = strokeSlots(hit, song.notes).map(Number).join('');
+    paint(hit, song.notes);
   }
 
   /** Shows the playing state in place of the Play button and its sound note. */
-  function showPlaying(game: Game, itself: boolean): void {
+  function showPlaying(game: Game, itself: boolean, song: Song): void {
     document.body.dataset.state = game.state;
     document.body.dataset.audio = String(game.audio);
-    showScore(new Set());
+    showScore(new Set(), song);
+    // Stays in place, so the strings do not move, and shows what is playing.
+    if (songs) {
+      songs.hidden = false;
+      songs.disabled = true;
+    }
     if (result) result.hidden = true;
     if (main) main.hidden = false;
     if (subtitle) subtitle.hidden = false;
     button.hidden = true;
-    say(subtitle, itself ? 'The song plays itself.' : 'Pluck each big note at its bridge.');
+    const task =
+      song === ARIRANG
+        ? 'Pluck each big note at its bridge.'
+        : `${song.title}: pluck each big note at its bridge.`;
+    say(subtitle, itself ? 'The song plays itself.' : task);
     const sound = itself ? 'Sound is on.' : 'Sound is on. Play the strings.';
     const silent = itself
       ? 'Playing without sound. Watch the strings and the painting.'
@@ -128,24 +150,26 @@ export function setUpPlay(
   }
 
   /** Shows the painting and the score in place of the game. */
-  function showResult(hit: ReadonlySet<number>): void {
+  function showResult(hit: ReadonlySet<number>, song: Song): void {
+    if (songs) songs.hidden = true;
     delete document.body.dataset.state;
     delete document.body.dataset.audio;
     delete document.body.dataset.hits;
     delete document.body.dataset.strokes;
-    const total = strokeSlots(hit).length;
+    const total = strokeSlots(hit, song.notes).length;
     if (main) main.hidden = true;
     if (subtitle) subtitle.hidden = true;
     say(result?.querySelector('.score') ?? null, `${hit.size} of ${total} notes`);
     say(result?.querySelector('.result-line') ?? null, resultLine(hit.size, total));
-    paintResult(hit);
+    paintResult(hit, song.notes);
     if (result) result.hidden = false;
     againButton?.focus();
   }
 
-  function startRun(audio: Audio, started: Game, itself: boolean): void {
+  function startRun(audio: Audio, started: Game, itself: boolean, song: Song): void {
     let game = started;
-    const run = createRun();
+    const { notes } = song;
+    const run = createRun(notes);
     const startClock = () => createRunClock(game.audio, () => audio.clockMs(), () => frames.now());
     // The run's time is what had gone by when the clock was last started, plus the clock.
     let before = 0;
@@ -175,7 +199,7 @@ export function setUpPlay(
     function pluckDue(): void {
       const now = songMs();
       const strings = box?.querySelectorAll<HTMLElement>('.s');
-      NOTES.forEach((note, index) => {
+      notes.forEach((note, index) => {
         if (note.size !== 'big' || note.timeMs > now || run.hit.has(index)) return;
         own = note;
         // The string's own button, so that it swings and is judged as a player's pluck is.
@@ -265,18 +289,18 @@ export function setUpPlay(
         if (itself) pluckDue();
         if (elapsed >= RUN_MS) {
           stopRun?.();
-          showResult(run.hit);
+          showResult(run.hit, song);
           return;
         }
         for (const note of run.dueOrnaments(elapsed - LEAD_IN_MS, latencyMs())) {
           // A stopped context would hold the sound and let it all out when it resumes.
           if (itself ? inTime(note) : audio.clockMs() !== null) {
-            audio.pluck((note.string - 1) as StringIndex, noteSound(NOTES.indexOf(note)));
+            audio.pluck((note.string - 1) as StringIndex, noteSound(notes, notes.indexOf(note)));
           }
         }
       }
       // Drawn while paused too, so the held notes follow a change of the window.
-      stage?.draw(fallingNotes(songMs(), run.hit, latencyMs()));
+      stage?.draw(fallingNotes(songMs(), run.hit, latencyMs(), notes));
       frame = frames.request(update);
     }
 
@@ -294,11 +318,11 @@ export function setUpPlay(
         return true;
       }
       // A hit adds its note to the end of the set.
-      if (!own || inTime(own)) audio.pluck(index, noteSound([...run.hit].at(-1)!));
-      showScore(run.hit);
+      if (!own || inTime(own)) audio.pluck(index, noteSound(notes, [...run.hit].at(-1)!));
+      showScore(run.hit, song);
       const grade = hit.judgement === 'great' ? 'Great' : 'Good';
       say(message, `${grade} · ${STRING_PITCHES[string].name}`);
-      stage?.draw(fallingNotes(now, run.hit, latencyMs()));
+      stage?.draw(fallingNotes(now, run.hit, latencyMs(), notes));
       return true;
     };
 
@@ -320,12 +344,14 @@ export function setUpPlay(
     // Further clicks, while sound is still starting or the song runs, do nothing.
     if (starting || stopRun) return;
     starting = true;
+    // Read at the click: a change while sound is starting counts for nothing.
+    const song = chosenSong();
     const audio = getAudio();
     const game = startPlaying(START, await audio.start());
     starting = false;
     if (disposed) return;
-    showPlaying(game, itself);
-    startRun(audio, game, itself);
+    showPlaying(game, itself, song);
+    startRun(audio, game, itself, song);
   }
   const onClick = () => begin(false);
   button.addEventListener('click', onClick);
@@ -345,7 +371,8 @@ export function setUpPlay(
     },
     showResult(hit) {
       if (disposed || starting || stopRun) return;
-      showResult(hit);
+      // A link's hits are Arirang's, whatever is chosen.
+      showResult(hit, ARIRANG);
     },
     dispose() {
       disposed = true;

@@ -1,6 +1,14 @@
 /** The game's state and how it changes. No browser code here. */
 import { GOOD_MS, judge, nearestNote, type Judgement } from './judge';
-import { NOTES, THIRDS_PER_BAR, THIRD_MS, songDurationSeconds, type SmallNote, type StringNumber } from './song';
+import {
+  NOTES,
+  THIRDS_PER_BAR,
+  THIRD_MS,
+  songDurationSeconds,
+  type Note,
+  type SmallNote,
+  type StringNumber,
+} from './song';
 
 /** The time between the start of a run and the start of the song. */
 export const LEAD_IN_MS = 5400;
@@ -90,22 +98,22 @@ export interface Hit {
 }
 
 /** The score of one run through the song. Times are milliseconds from the start of the song. */
-export function createRun() {
-  /** Indices in NOTES of the big notes hit. */
+export function createRun(notes: readonly Note[] = NOTES) {
+  /** Indices in `notes` of the big notes hit. */
   const hit = new Set<number>();
-  let ornaments = NOTES.filter((note): note is SmallNote => note.size === 'small');
+  let ornaments = notes.filter((note): note is SmallNote => note.size === 'small');
 
   return {
     hit: hit as ReadonlySet<number>,
 
     /** A string was plucked: scores the big note it hits, or returns null if it hits none. */
     pluck(string: StringNumber, pressMs: number, latencyMs: number): Hit | null {
-      const candidates = NOTES.filter(
+      const candidates = notes.filter(
         (note, index) => note.size === 'big' && note.string === string && !hit.has(index),
       );
       const note = nearestNote(candidates, pressMs, latencyMs);
       if (!note) return null;
-      hit.add(NOTES.indexOf(note));
+      hit.add(notes.indexOf(note));
       return { judgement: judge(pressMs, note.timeMs, latencyMs) as Hit['judgement'] };
     },
 
@@ -121,7 +129,7 @@ export function createRun() {
           due.push(note);
           return false;
         }
-        return nowMs - latencyMs <= NOTES[note.precededBy]!.timeMs + GOOD_MS;
+        return nowMs - latencyMs <= notes[note.precededBy]!.timeMs + GOOD_MS;
       });
       return due;
     },

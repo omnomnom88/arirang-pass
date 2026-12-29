@@ -1,7 +1,19 @@
 // @vitest-environment node
 // Runs without a DOM, so the song data cannot depend on the browser.
 import { describe, expect, it } from 'vitest';
-import { NOTES, STRING_PITCHES, noteLengthThirds, songDurationSeconds, type SmallNote } from './song';
+import {
+  ARIRANG,
+  DORAJI,
+  NOTES,
+  STRING_PITCHES,
+  THIRDS_PER_BAR,
+  THIRD_MS,
+  noteLengthThirds,
+  songById,
+  songDurationSeconds,
+  type SmallNote,
+  type Song,
+} from './song';
 
 const bigNotes = NOTES.filter((note) => note.size === 'big');
 const smallNotes = NOTES.filter((note): note is SmallNote => note.size === 'small');
@@ -36,6 +48,64 @@ describe('string pitches', () => {
       4: { name: 'A4', frequencyHz: 440, key: 'J' },
       5: { name: 'B4', frequencyHz: 493.88, key: 'K' },
       6: { name: 'D5', frequencyHz: 587.33, key: 'L' },
+    });
+  });
+});
+
+/** A chart bar by bar, each note as third and string number, with * on a big one. */
+function chart(song: Song): string[] {
+  return Array.from({ length: 16 }, (_, bar) =>
+    song.notes
+      .filter((note) => Math.floor(note.timeMs / (THIRDS_PER_BAR * THIRD_MS)) === bar)
+      .map((note) => `${(note.timeMs / THIRD_MS) % THIRDS_PER_BAR}:${note.string}${note.size === 'big' ? '*' : ''}`)
+      .join(' '),
+  );
+}
+
+describe('the two songs', () => {
+  it('are Arirang, the default, and Doraji Taryeong', () => {
+    expect(songById(undefined)).toBe(ARIRANG);
+    expect(songById('arirang')).toBe(ARIRANG);
+    expect(songById('doraji')).toBe(DORAJI);
+    expect(NOTES).toBe(ARIRANG.notes);
+  });
+
+  it('keep Arirang’s chart as it was', () => {
+    const opening = '0:1* 5:2 6:1* 8:2';
+    const rise = '0:3* 5:4 6:3* 8:4';
+    const rest = '0:1* 5:2 6:1* 7:2';
+    const cadence = '0:5* 2:4 3:3 5:2 6:1* 8:2';
+    const lineEnd = '0:3* 5:4 6:3*';
+    expect(chart(ARIRANG)).toEqual([
+      opening, rise, '0:5* 3:4* 4:5 5:4 6:3* 8:2', rest, rise, cadence, lineEnd, '0:3*',
+      '0:6* 6:6*', '0:6* 3:5* 6:4*', '0:5* 3:4 5:5 6:3* 8:2', rest, rise, cadence, lineEnd, '0:3*',
+    ]); // prettier-ignore
+  });
+
+  it('give Doraji its own chart on the six strings', () => {
+    expect(chart(DORAJI)).toEqual([
+      '0:4* 3:4* 6:4*', '0:5* 3:6 5:5 6:4* 8:3', '0:5* 2:4 3:3* 6:2 8:1', '0:2* 5:1 7:2',
+      '0:4* 3:4* 6:5*', '0:6* 2:5 3:4 6:5* 8:4', '0:3* 2:4 3:3* 5:2', '0:1* 5:2',
+      '0:6* 3:6* 6:5*', '0:6* 3:5 5:6 6:5* 8:4', '0:4* 2:5 3:4* 6:3 8:2', '0:2* 5:3 7:4',
+      '0:4* 3:4* 6:5*', '0:5* 3:4 5:3 6:4* 8:5', '0:3* 2:4 3:2* 5:3 6:2', '0:1*',
+    ]); // prettier-ignore
+  });
+
+  it('give Doraji 32 big notes, at least 900 ms apart and on beats, in under a minute', () => {
+    const big = DORAJI.notes.filter((note) => note.size === 'big');
+    expect(big).toHaveLength(32);
+    for (const [i, note] of big.entries()) {
+      expect(note.timeMs % 900).toBe(0);
+      if (i) expect(note.timeMs - big[i - 1]!.timeMs).toBeGreaterThanOrEqual(900);
+    }
+    expect(DORAJI.notes.at(-1)!.timeMs).toBeLessThan(songDurationSeconds() * 1000);
+    expect(songDurationSeconds()).toBeLessThan(60);
+  });
+
+  it('link each of Doraji’s small notes to the big note before it', () => {
+    DORAJI.notes.forEach((note, i) => {
+      if (note.size !== 'small') return;
+      expect(note.precededBy).toBe(DORAJI.notes.slice(0, i).map((n) => n.size).lastIndexOf('big'));
     });
   });
 });
