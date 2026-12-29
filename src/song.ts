@@ -104,38 +104,45 @@ const ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
 ];
 
 /*
- * Melody source: Doraji Taryeong (도라지 타령), a traditional Korean folk song
- * from the Gyeonggi region with no known composer.
+ * Melody reference: the traditional Korean folk song Doraji Taryeong
+ * (도라지타령), no composer credited, as engraved in the "악보" (score) section
+ * of the Korean Wikipedia article "도라지타령", revision 42806622 of 2026-11-11:
+ * https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622
  *
- * Arrangement: original, made for Arirang Pass (see docs/spec.md § Songs). It is
- * a free, simplified adaptation for the six strings, not a transcription of a
- * published score or recording.
+ * The score is in F major, 9/8, 28 bars of which four make a line.
  *
- * - 16 bars of 9 thirds in semachi, like Arirang, so the drums and the length
- *   are the same: verse (bars 1-8), then refrain (bars 9-16).
- * - Each four-bar phrase has 3, 2, 2 and 1 big notes: 32 in all, only on beats.
+ * Arrangement choices (original, made for Arirang Pass):
+ * - 16 of the 28 bars, so that the drums and the length are the same as for
+ *   Arirang: score bars 1-8 "도라지 도라지 백도라지 / 심심산천에 백도라지", then
+ *   bars 17-24, "에헤요 …" and "에야라난다 지화자 좋다".
+ * - Transposed up a whole tone, F to G: C4 D4 F4 G4 A4 C5 become D4 E4 G4 A4
+ *   B4 D5, the six strings.
+ * - The one substitution: the score's D5 (bars 3 and 23) would be E5, above
+ *   the top string, and is played on the top string, D5.
+ * - One eighth of the score is one third (300 ms), so the rhythm is unchanged.
+ *   Tied notes are one pluck; slurred notes are separate plucks. Rests add no
+ *   note. The score's tempo is not used.
+ * - Big notes fall only on beats. Score bars 6, 17, 18, 21 and 23 keep their
+ *   middle beat small, giving 32 big and 20 small notes.
  */
 const DORAJI_ARRANGEMENT: readonly (readonly ArrangedNote[])[] = [
-  // 도라지 도라지 백도라지
-  [big(0, 4), big(3, 4), big(6, 4)],
-  [big(0, 5), small(3, 6), small(5, 5), big(6, 4), small(8, 3)],
-  [big(0, 5), small(2, 4), big(3, 3), small(6, 2), small(8, 1)],
-  [big(0, 2), small(5, 1), small(7, 2)],
-  // 심심산천에 백도라지
-  [big(0, 4), big(3, 4), big(6, 5)],
-  [big(0, 6), small(2, 5), small(3, 4), big(6, 5), small(8, 4)],
-  [big(0, 3), small(2, 4), big(3, 3), small(5, 2)],
-  [big(0, 1), small(5, 2)],
-  // 에헤요 에헤요 에헤야
-  [big(0, 6), big(3, 6), big(6, 5)],
-  [big(0, 6), small(3, 5), small(5, 6), big(6, 5), small(8, 4)],
-  [big(0, 4), small(2, 5), big(3, 4), small(6, 3), small(8, 2)],
-  [big(0, 2), small(5, 3), small(7, 4)],
-  // 네가 내 간장 스리살살 다 녹인다
-  [big(0, 4), big(3, 4), big(6, 5)],
-  [big(0, 5), small(3, 4), small(5, 3), big(6, 4), small(8, 5)],
-  [big(0, 3), small(2, 4), big(3, 2), small(5, 3), small(6, 2)],
-  [big(0, 1)],
+  // Each comment is the bar's number in the score and its LilyPond source there.
+  [big(0, 5), big(3, 5), big(6, 5)], // 1: a4. a4. a4.
+  [big(0, 5), small(5, 4), big(6, 3)], // 2: a4. ~ a4 g8 f4.
+  [big(0, 6), big(6, 6), small(8, 6)], // 3: c'4. ~ c4. d4 ( c8 )
+  [big(0, 5), small(5, 4), big(6, 3)], // 4: a4. ~ ( a4 g8 ) f4.
+  [big(0, 4), small(2, 5), big(3, 5)], // 5: g4 (a8) a4. ~ a4.
+  [big(0, 4), small(2, 5), small(3, 4), small(5, 3), big(6, 2), small(7, 1)], // 6: g4 ( a8 ) g4 ( f8 ) d8 ( c4 )
+  [big(0, 2), big(3, 3), small(8, 2)], // 7: d4. f4. ~ f4 d8
+  [big(0, 1)], // 8: c4. ~ c4. r4.
+  [big(0, 2), small(3, 2), small(5, 3), big(6, 1)], // 17: d4. d4 ( f8 ) c4.
+  [big(0, 2), small(3, 2), small(5, 3), big(6, 1)], // 18: d4. d4 ( f8 ) c4.
+  [big(0, 3), big(3, 3), small(8, 4)], // 19: f4. f4. ~ ( f4 g8 )
+  [big(0, 3), big(6, 4)], // 20: f4. ~ ( f4. g4. )
+  [big(0, 5), small(3, 5), big(6, 5)], // 21: a4. a4. a4.
+  [big(0, 5), small(5, 4), big(6, 3)], // 22: a4. ~ ( a4 g8 ) f4.
+  [big(0, 6), small(2, 6), small(3, 6), big(6, 6), small(8, 6)], // 23: c'4 c8 c4. ( d4 c8 )
+  [big(0, 5), small(5, 4), big(6, 3)], // 24: a4. ~ ( a4 g8 ) f4.
 ];
 
 function buildNotes(arrangement: readonly (readonly ArrangedNote[])[]): readonly Note[] {

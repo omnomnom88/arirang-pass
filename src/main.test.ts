@@ -348,9 +348,9 @@ it('paints Doraji by its own chart, from the first stroke to the result', async 
   document.querySelector<HTMLInputElement>('input[value="doraji"]')!.click();
   document.querySelector<HTMLButtonElement>('.play')!.click();
   await settle();
-  // Doraji's second big note, at 0.9 s on string 4, paints the second part.
+  // Doraji's second big note, at 0.9 s on string 5, paints the second part.
   page.frameAt(5400 + 900);
-  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true }));
   expect(page.drawImage.painting.mock.calls.map((call) => call.slice(5, 7))).toEqual([[75, 0]]);
 
   page.end();

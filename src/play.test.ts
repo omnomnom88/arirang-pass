@@ -76,7 +76,7 @@ describe('the song', () => {
   }
 
   /** The page with a fake audio output, a fake clock and frames run by hand. */
-  async function setUp({ sound = true, latency = 0 } = {}) {
+  async function setUp({ sound = true, latency = 0, startAfter = Promise.resolve() } = {}) {
     // What is scheduled and not cancelled, and the order of the calls.
     let drums: ScheduledDrum[] = [];
     const scheduleDrums = vi.fn((more: readonly ScheduledDrum[]) => void drums.push(...more));
@@ -113,7 +113,10 @@ describe('the song', () => {
       available: true,
       loadAssets: async () => true,
       unlock: () => {},
-      start: async () => (running = sound),
+      start: async () => {
+        await startAfter;
+        return (running = sound);
+      },
       pluck,
       scheduleDrums,
       cancelDrums,
@@ -668,6 +671,31 @@ describe('the song', () => {
       expect(score()).toBe('1 of 32 notes');
       expect(game.scheduleDrums).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    [ARIRANG, DORAJI],
+    [DORAJI, ARIRANG],
+  ])('locks the choice of $title at Play, while sound is still starting', async (song, other) => {
+    let soundStarted!: () => void;
+    const game = await setUp({ startAfter: new Promise<void>((resolve) => (soundStarted = resolve)) });
+    const checked = () => document.querySelector<HTMLInputElement>('input[name="song"]:checked')!.value;
+    choose(song);
+    await game.start();
+    expect(state().state).toBeUndefined();
+
+    choose(other);
+    expect(checked()).toBe(song.id);
+
+    soundStarted();
+    await settle();
+    expect(game.paint.mock.calls).toEqual([[new Set(), song.notes]]);
+    game.at(RUN_MS);
+    choose(other);
+    game.paint.mockClear();
+    await game.start(again());
+    expect(game.paint.mock.calls).toEqual([[new Set(), song.notes]]);
+    expect(checked()).toBe(song.id);
   });
 
   it('chooses Arirang unless Doraji is picked, and says which is playing', async () => {

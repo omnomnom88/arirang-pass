@@ -63,9 +63,15 @@ There are two playable songs and no others. (FF-41)
 | Song | Melody source | Arrangement |
 |---|---|---|
 | Arirang (default) | The traditional Korean folk song, as cited in `src/song.ts` | 60 notes (32 big, 28 small), below under Data |
-| Doraji Taryeong (도라지 타령) | Traditional Korean folk song (minyo) of the Gyeonggi region, composer unknown | Original arrangement made for Arirang Pass |
+| Doraji Taryeong (도라지 타령) | The traditional Korean folk song, no composer credited (the article classes it as a sinminyo, a "new folk song" of the early 20th century), as scored in the Korean Wikipedia article [도라지타령, revision 42806622](https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622) | Original arrangement made for Arirang Pass |
 
-The Doraji Taryeong arrangement is a free, simplified adaptation of the traditional melody for this game, not a transcription of a published score or recording. It has 16 bars of 9 thirds (43.2 s): a verse and a refrain, 32 big notes on beats, small ornaments, the six strings, and the same drum pattern, drum samples, hit judgement, painting and no-fail rules as Arirang. There is no soundtrack player and no new audio file.
+The Doraji Taryeong arrangement takes 16 of the score's 28 bars (bars 1–8, "도라지 도라지 백도라지", and 17–24, "에헤요 …"), 43.2 s. Simplifications:
+
+- Transposed up a whole tone, F to G, onto the six strings. The score's D5 would become E5, which no string has, so it is played on D5.
+- The rhythm is the score's (one eighth = 0.3 s); tied notes are one pluck, slurred notes separate plucks, and the score's tempo is not used.
+- 52 notes: 32 big, only on beats, and 20 small.
+
+It uses the same drum pattern, drum samples, hit judgement, painting and no-fail rules as Arirang. There is no soundtrack player and no new audio file.
 
 ## Data
 

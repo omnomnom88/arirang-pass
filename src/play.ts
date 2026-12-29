@@ -344,8 +344,9 @@ export function setUpPlay(
     // Further clicks, while sound is still starting or the song runs, do nothing.
     if (starting || stopRun) return;
     starting = true;
-    // Read at the click: a change while sound is starting counts for nothing.
+    // Read and locked at the click, not once sound has started: the choice shown is the song run.
     const song = chosenSong();
+    if (songs) songs.disabled = true;
     const audio = getAudio();
     const game = startPlaying(START, await audio.start());
     starting = false;

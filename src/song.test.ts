@@ -1,5 +1,7 @@
 // @vitest-environment node
 // Runs without a DOM, so the song data cannot depend on the browser.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ARIRANG,
@@ -82,13 +84,53 @@ describe('the two songs', () => {
     ]); // prettier-ignore
   });
 
-  it('give Doraji its own chart on the six strings', () => {
-    expect(chart(DORAJI)).toEqual([
-      '0:4* 3:4* 6:4*', '0:5* 3:6 5:5 6:4* 8:3', '0:5* 2:4 3:3* 6:2 8:1', '0:2* 5:1 7:2',
-      '0:4* 3:4* 6:5*', '0:6* 2:5 3:4 6:5* 8:4', '0:3* 2:4 3:3* 5:2', '0:1* 5:2',
-      '0:6* 3:6* 6:5*', '0:6* 3:5 5:6 6:5* 8:4', '0:4* 2:5 3:4* 6:3 8:2', '0:2* 5:3 7:4',
-      '0:4* 3:4* 6:5*', '0:5* 3:4 5:3 6:4* 8:5', '0:3* 2:4 3:2* 5:3 6:2', '0:1*',
-    ]); // prettier-ignore
+  it('give Doraji the melody of the cited score in pitch and time', () => {
+    // Reference: bars 1-8 and 17-24 of the score in the "악보" section of
+    // https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622
+    // Its LilyPond source is quoted beside each bar. The expected notes are
+    // transposed from F to G (D5 stays on the top string), one eighth is one
+    // third (300 ms) and ties are one note.
+    const bars = Array.from({ length: 16 }, (_, bar) =>
+      DORAJI.notes
+        .filter((note) => Math.floor(note.timeMs / 2700) === bar)
+        .map((note) => `${STRING_PITCHES[note.string].name}@${note.timeMs - bar * 2700}`)
+        .join(' '),
+    );
+    expect(bars).toEqual([
+      'B4@0 B4@900 B4@1800', // a4. a4. a4.
+      'B4@0 A4@1500 G4@1800', // a4. ~ a4 g8 f4.
+      'D5@0 D5@1800 D5@2400', // c'4. ~ c4. d4 ( c8 )
+      'B4@0 A4@1500 G4@1800', // a4. ~ ( a4 g8 ) f4.
+      'A4@0 B4@600 B4@900', // g4 (a8) a4. ~ a4.
+      'A4@0 B4@600 A4@900 G4@1500 E4@1800 D4@2100', // g4 ( a8 ) g4 ( f8 ) d8 ( c4 )
+      'E4@0 G4@900 E4@2400', // d4. f4. ~ f4 d8
+      'D4@0', // c4. ~ c4. r4.
+      'E4@0 E4@900 G4@1500 D4@1800', // d4. d4 ( f8 ) c4.
+      'E4@0 E4@900 G4@1500 D4@1800', // d4. d4 ( f8 ) c4.
+      'G4@0 G4@900 A4@2400', // f4. f4. ~ ( f4 g8 )
+      'G4@0 A4@1800', // f4. ~ ( f4. g4. )
+      'B4@0 B4@900 B4@1800', // a4. a4. a4.
+      'B4@0 A4@1500 G4@1800', // a4. ~ ( a4 g8 ) f4.
+      'D5@0 D5@600 D5@900 D5@1800 D5@2400', // c'4 c8 c4. ( d4 c8 )
+      'B4@0 A4@1500 G4@1800', // a4. ~ ( a4 g8 ) f4.
+    ]);
+  });
+
+  it('are the only songs in the spec, which credits each one’s source and the arrangement', () => {
+    const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+    const spec = read('docs/spec.md');
+    const section = spec.split('\n## Songs\n')[1]!.split('\n## ')[0]!;
+    const rows = section.split('\n').filter((line) => line.startsWith('|')).slice(2);
+    expect(rows.map((row) => row.split('|')[1]!.trim())).toEqual([
+      'Arirang (default)',
+      'Doraji Taryeong (도라지 타령)',
+    ]);
+    const source =
+      'https://ko.wikipedia.org/w/index.php?title=%EB%8F%84%EB%9D%BC%EC%A7%80%ED%83%80%EB%A0%B9&oldid=42806622';
+    expect(rows[1]).toContain(source);
+    expect(rows[1]).toContain('Original arrangement made for Arirang Pass');
+    expect(read('src/song.ts')).toContain(source);
+    expect(spec).toContain('Songs other than Arirang and Doraji Taryeong');
   });
 
   it('give Doraji 32 big notes, at least 900 ms apart and on beats, in under a minute', () => {
